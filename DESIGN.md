@@ -122,23 +122,6 @@ spacing:
   stack-gap-end: 1.25rem
   stack-gap-compact: 0.5rem
   cluster-gap: 0.5rem
-motion:
-  press:
-    duration: 150ms
-    timingFunction: cubic-bezier(0.4, 0, 0.2, 1)
-  toast-fade:
-    duration: 300ms
-    delay: 1000ms
-    timingFunction: cubic-bezier(0.4, 0, 0.2, 1)
-  timer-pulse:
-    duration: 2000ms
-    timingFunction: cubic-bezier(0.4, 0, 0.6, 1)
-  catch-shake:
-    duration: 50ms
-    timingFunction: linear
-  particle-burst:
-    duration: 333ms
-    timingFunction: ease-out
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
@@ -171,6 +154,36 @@ components:
     typography: "{typography.button-md}"
     rounded: "{rounded.lg}"
     padding: 0.375rem 1rem
+  leaderboard-tab:
+    textColor: "{colors.text-faint}"
+    typography: "{typography.button-md}"
+    rounded: "{rounded.lg}"
+    padding: 0.375rem 1rem
+  leaderboard-tab-active:
+    textColor: "{colors.primary}"
+    typography: "{typography.button-md}"
+    rounded: "{rounded.lg}"
+    padding: 0.375rem 1rem
+  body-copy:
+    textColor: "{colors.text-body}"
+    typography: "{typography.body-md}"
+  section-label:
+    textColor: "{colors.text-faint}"
+    typography: "{typography.label-caps}"
+  status-success:
+    textColor: "{colors.success}"
+    typography: "{typography.body-sm}"
+  status-error:
+    textColor: "{colors.error}"
+    typography: "{typography.body-sm}"
+  tutorial-dot:
+    backgroundColor: "{colors.border}"
+    rounded: "{rounded.full}"
+    size: 0.5rem
+  tutorial-dot-active:
+    backgroundColor: "{colors.primary}"
+    rounded: "{rounded.full}"
+    size: 0.5rem
   text-input:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text-primary}"
@@ -231,18 +244,53 @@ components:
   minimap:
     backgroundColor: "{colors.game.minimap-bg}"
     rounded: "{rounded.md}"
+  minimap-border:
+    backgroundColor: "{colors.game.minimap-border}"
+    size: 1px
+  minimap-fish-dot:
+    backgroundColor: "{colors.game.minimap-fish}"
+    size: 2px
+  minimap-predator-dot:
+    backgroundColor: "{colors.game.minimap-predator}"
+    rounded: "{rounded.full}"
+    size: 6px
   sprite-fish-calm:
     backgroundColor: "{colors.game.fish-calm}"
     width: 17px
     height: 8px
+  sprite-fish-calm-tail:
+    backgroundColor: "{colors.game.fish-calm-tail}"
+    width: 4px
+    height: 5px
   sprite-fish-fleeing:
     backgroundColor: "{colors.game.fish-flee}"
     width: 17px
     height: 8px
+  sprite-fish-fleeing-tail:
+    backgroundColor: "{colors.game.fish-flee-tail}"
+    width: 4px
+    height: 5px
+  sprite-fish-fleeing-glow:
+    backgroundColor: "{colors.game.fish-glow}"
+    size: 14px
   sprite-shark:
     backgroundColor: "{colors.game.shark-body}"
     width: 56px
     height: 20px
+  sprite-shark-outline:
+    backgroundColor: "{colors.game.shark-outline}"
+    size: 1.5px
+  sprite-shark-glow:
+    backgroundColor: "{colors.game.shark-glow}"
+    size: 12px
+  sprite-shark-eye:
+    backgroundColor: "{colors.game.shark-eye}"
+    rounded: "{rounded.full}"
+    size: 3.6px
+  catch-particle:
+    backgroundColor: "{colors.game.particle}"
+    rounded: "{rounded.full}"
+    size: 7px
 ---
 
 # DESIGN.md — Hunter
@@ -493,6 +541,17 @@ The simulation runs at a fixed **60 fps cap** (`TARGET_FPS`) regardless of
 display refresh rate. Motion is frame-normalized, so it looks the same at
 60 Hz and 120 Hz. UI motion is minimal and always short.
 
+The format (v0.4.0) has no motion token schema, so the timings live here
+rather than in the front matter, where export would silently drop them.
+
+| Motion | Duration | Delay | Easing | Where |
+|---|---|---|---|---|
+| press | 150ms | none | `cubic-bezier(0.4, 0, 0.2, 1)` (Tailwind `transition`) | `active:scale-95` on every button |
+| toast-fade | 300ms | 1000ms | `cubic-bezier(0.4, 0, 0.2, 1)` | Rotation toast in and out |
+| timer-pulse | 2000ms | none | `cubic-bezier(0.4, 0, 0.6, 1)` (Tailwind `animate-pulse`) | HUD timer under 10 s |
+| catch-shake | 50ms (3 frames) | none | linear | Screen shake on catch |
+| particle-burst | 333ms (20 frames) | none | ease-out | Catch bubbles |
+
 **The catch is the core feedback beat.** Everything fires on the same frame:
 
 1. The fish disappears immediately.
@@ -562,8 +621,10 @@ Short, confident, slightly playful. Name the action, then get out of the way.
 - **Difficulty chips**: a three-way single select with a 2 px border.
   Selected chips use `primary` for both the border and the text; unselected
   chips use a `#334155` border and `#94a3b8` text.
-- **Leaderboard difficulty tabs**: text-only. Active is `primary`, inactive
-  is `#64748b`.
+- **Leaderboard difficulty tabs** (`leaderboard-tab`, `-active`):
+  text-only. Active is `primary`, inactive is `text-faint` (`#64748b`).
+- **Tutorial dots** (`tutorial-dot`, `-active`): 8 px circles, `border`
+  (`#334155`) for other slides and `primary` for the current one.
 - **Platform toggle**: a segmented pill inside a `slate-700`-bordered
   `rounded-lg` track. The active segment is solid `primary` with `slate-900`
   text and uppercase `text-xs`. It's view-only and never changes the
@@ -580,7 +641,29 @@ Short, confident, slightly playful. Name the action, then get out of the way.
   monospace rank, a truncated name, and the score in `primary` with
   `tabular-nums`. Empty and error states are a single `text-sm` line.
 - **Minimap**: a translucent navy panel, `rounded-md`, 1 px white border at
-  15% opacity.
+  15% opacity, 2 px square fish dots, and a 6 px `primary` predator dot.
+- **Text roles**: `body-copy` (`slate-300`) is the start-screen tagline and
+  tutorial slide text. `section-label` (`slate-500`, uppercase, wide
+  tracking) heads groups like "Difficulty", "Audio", and "Top scores".
+  `status-success` is "Added to leaderboard! 🎉"; `status-error` covers
+  submit and load failures.
+
+### Canvas parts
+
+The sprites, particles, and minimap are drawn with Canvas 2D, not DOM
+elements, but they're listed as components so every game color is bound to
+the part it paints. The format only has `backgroundColor` for this, so on a
+canvas part it means "the paint for this part", whatever kind it is:
+
+| Component | Paint | `size` means |
+|---|---|---|
+| `sprite-fish-*`, `sprite-fish-*-tail`, `sprite-shark` | Fill | (width × height) |
+| `sprite-shark-eye`, `catch-particle`, `minimap-*-dot` | Fill | Diameter (particles vary 3 to 7 px) |
+| `sprite-shark-outline`, `minimap-border` | Stroke | Line width |
+| `sprite-fish-fleeing-glow`, `sprite-shark-glow` | `shadowColor` | `shadowBlur` |
+
+The source of truth for these values is `theme.fish`, `theme.shark`,
+`theme.particle`, and `theme.minimap` in `constants/theme.js`.
 
 ### Inputs
 
