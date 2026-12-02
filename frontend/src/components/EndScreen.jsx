@@ -183,7 +183,7 @@ export default function EndScreen({ score, personalBest, isNewPB, difficulty, on
             header note) — a clear message instead of a doomed name input/POST. */}
         {isOffline && (
           <p className="text-sm text-slate-400">
-            You&apos;re offline — scores can&apos;t be submitted right now.
+            You&apos;re offline. Scores can&apos;t be submitted right now.
           </p>
         )}
 

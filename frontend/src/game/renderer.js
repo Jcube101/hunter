@@ -10,8 +10,10 @@
 // scalars instead of allocating a {x,y} object per fish per draw frame. Any
 // change to camera.js's transform math must be mirrored here.
 // No boids constants needed here: the shark nose is authored at local x = 28
-// (= SHARK_MOUTH_OFFSET) and colours are literals. The joystick is intentionally
-// invisible (Session 8) — no joystick drawing.
+// (= SHARK_MOUTH_OFFSET). Sprite colours come from the active theme
+// (constants/theme.js). The joystick is intentionally invisible (Session 8),
+// so there is no joystick drawing.
+import { theme } from '../constants/theme.js'
 
 // Heading helper: prefer an explicit angle (predator uses one with a jitter
 // threshold), else derive from velocity.
@@ -22,21 +24,22 @@ function headingOf(entity) {
 
 // Solid navy fill across the visible canvas. The camera is clamped inside the
 // world, so the viewport always lies within world bounds — filling the canvas
-// fills the world region on screen (GDD.md: Ocean background #0a1628).
+// fills the world region on screen (DESIGN.md colors.background).
 export function drawBackground(ctx, viewport, theme) {
   ctx.fillStyle = theme.background
   ctx.fillRect(0, 0, viewport.width, viewport.height)
 }
 
-const FISH_CALM_COLOR = '#E8EDF0' // body, white/silver — not within flee radius
-const FISH_FLEE_COLOR = '#00BCD4' // body, teal — within FLEE_RADIUS of the predator
-const FISH_CALM_TAIL = '#C0C8D0' // tail block, calm (lighter than body)
-const FISH_FLEE_TAIL = '#00A0B4' // tail block, fleeing (darker teal)
-// Glow assist: a bright halo, deliberately LIGHTER than the teal body so it reads
-// as a distinct glow (a same-teal halo around a teal fish was near-invisible — the
-// reason the toggle looked like it did nothing). Larger blur so it's obvious.
-const FISH_GLOW_COLOR = '#9BF6FF' // pale cyan — pops against both navy and the teal body
-const FISH_GLOW_BLUR = 14 // shadowBlur px when the glow assist is on
+// Resolved once at module load (ACTIVE_THEME is a build-time constant), so the
+// per-fish draw path reads plain locals, same as when these were literals.
+const FISH_CALM_COLOR = theme.fish.calm // not within flee radius
+const FISH_FLEE_COLOR = theme.fish.flee // within FLEE_RADIUS of the predator
+const FISH_CALM_TAIL = theme.fish.calmTail
+const FISH_FLEE_TAIL = theme.fish.fleeTail
+// Glow: a bright halo, deliberately LIGHTER than the teal body so it reads as a
+// distinct glow (a same-teal halo around a teal fish was near-invisible).
+const FISH_GLOW_COLOR = theme.fish.glow
+const FISH_GLOW_BLUR = 14 // shadowBlur px
 
 // One fish, drawn at (x, y) facing `angle`. Coordinate-agnostic: the game passes
 // screen coords (camera-transformed), the tutorial passes canvas coords.
@@ -113,10 +116,10 @@ export function drawShark(ctx, x, y, angle) {
   ctx.translate(x, y)
   ctx.rotate(angle)
 
-  ctx.shadowColor = 'rgba(0, 188, 212, 0.4)'
+  ctx.shadowColor = theme.shark.glow
   ctx.shadowBlur = 12
-  ctx.fillStyle = '#0d1f2d'
-  ctx.strokeStyle = 'rgba(0, 188, 212, 0.6)'
+  ctx.fillStyle = theme.shark.body
+  ctx.strokeStyle = theme.shark.outline
   ctx.lineWidth = 1.5
 
   // Body outline — one continuous silhouette (clockwise from the nose).
@@ -151,7 +154,7 @@ export function drawShark(ctx, x, y, angle) {
   ctx.shadowBlur = 0
   ctx.beginPath()
   ctx.arc(14, -1.3, 1.8, 0, Math.PI * 2)
-  ctx.fillStyle = '#FF4444'
+  ctx.fillStyle = theme.shark.eye
   ctx.fill()
 
   ctx.restore()

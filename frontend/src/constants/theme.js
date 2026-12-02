@@ -13,18 +13,23 @@ export const THEMES = {
     locked: false,
     // Solid dark navy world fill (GDD: #0a1628)
     background: '#0a1628',
-    // Silver/white chevron fish
+    // Kite-body fish (Session 10). Colour is the only game-state signal:
+    // silver when calm, teal inside FLEE_RADIUS. The glow is a halo LIGHTER
+    // than the teal body; a same-teal halo was near-invisible (Session 14).
     fish: {
-      fill: '#e8eef2',
-      stroke: '#9fb2c0',
+      calm: '#E8EDF0', // body, white/silver
+      calmTail: '#C0C8D0', // tail block, calm (lighter than body)
+      flee: '#00BCD4', // body, teal
+      fleeTail: '#00A0B4', // tail block, fleeing (darker teal)
+      glow: '#9BF6FF', // pale cyan halo; pops against navy and the teal body
     },
-    // Grey shark — triangle body + fin
+    // Dark shark (Session 10): one continuous outline with a teal edge + glow
+    // so the dark body stays legible on navy. The red eye is the one circle.
     shark: {
-      body: '#c0c0c0', // light grey body
-      underside: '#a0a0a0', // slightly darker belly
-      fin: '#c0c0c0', // dorsal + tail fins, same grey as body
-      eye: '#15181c', // near-black eye
-      outline: '#8a8a8a', // subtle edge definition
+      body: '#0d1f2d',
+      outline: 'rgba(0, 188, 212, 0.6)',
+      glow: 'rgba(0, 188, 212, 0.4)',
+      eye: '#FF4444',
     },
     // Bubble burst on catch
     particle: {

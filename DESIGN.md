@@ -276,7 +276,7 @@ There are two rendering worlds, and they are styled differently:
 |---|---|---|
 | Styled with | Raw Canvas 2D calls in `game/renderer.js`, `game/particles.js` | Tailwind CSS 4 utility classes + inline `theme.accent` |
 | Units | CSS-pixel world space; DPR applied to the backing store only | rem (Tailwind scale) |
-| Color source | Module constants in `renderer.js`; `theme.background`, `theme.particle`, `theme.minimap` | Tailwind `slate-*` + `theme.accent` / `theme.hud` |
+| Color source | `theme.fish`, `theme.shark`, `theme.background`, `theme.particle`, `theme.minimap` | Tailwind `slate-*` + `theme.accent` / `theme.hud` |
 
 ## Colors
 
@@ -533,9 +533,7 @@ Short, confident, slightly playful. Name the action, then get out of the way.
   Say "the predator", "prey", "You caught 12" (not "12 fish"). The only theme
   word in the UI is the name of the theme itself.
 - **No em dashes in user-facing copy (Session 12).** Use a period, colon, or
-  semicolon instead. *Known violation:* the offline message in
-  `EndScreen.jsx` ("You're offline — scores can't be submitted right now.")
-  was added in Session 21 after the rule.
+  semicolon instead.
 - **Tutorial slides:** "Predator Instinct" / "On the Prowl" / "60 Seconds".
   Each title has one or two plain sentences, and slide 2 covers both control
   schemes.
@@ -624,9 +622,5 @@ Short, confident, slightly playful. Name the action, then get out of the way.
 
 **Known gaps (tracked, not yet fixed)**
 
-- `theme.js`'s `fish` and `shark` palettes are dead entries that predate the
-  Session 8–10 sprite redesign: grey shark, chevron fish. The renderer
-  hardcodes the real sprite colors as module constants instead. Treat the
-  values in this file as canonical until the renderer reads from `theme`.
 - Most secondary controls are under the 44 px minimum touch target (ROADMAP O1).
 - `text-xs` carries real information in a few places (ROADMAP O23).
