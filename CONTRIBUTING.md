@@ -39,7 +39,8 @@ If a file is doing two things, split it.
 
 ### Constants
 - All tuning parameters in `frontend/src/constants/boids.js`
-- All theme values in `frontend/src/constants/theme.js`
+- All theme values in `frontend/src/constants/theme.js`; the visual design
+  rules they implement are in `DESIGN.md` (keep the two in sync)
 - Never hardcode magic numbers inline — always reference a named constant
 
 ```js
@@ -187,4 +188,5 @@ This keeps GDD.md accurate as the canonical reference.
 - Don't put game logic inside React components
 - Don't call setState inside the rAF loop
 - Don't add dependencies without a clear reason
-  (current frontend deps: React, Vite, Tailwind — that's it; audio is plain HTML5 Audio)
+  (current frontend deps: React, Vite, Tailwind, vite-plugin-pwa; audio is
+  plain HTML5 Audio; tests use Vitest + Testing Library)

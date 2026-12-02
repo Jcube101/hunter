@@ -11,10 +11,23 @@
 ## Features
 
 - 🎯 Emergent Boids AI — the school flees, regroups, and corners itself; no scripted difficulty
-- 📱 Mobile + desktop — drag-to-steer touch control and mouse, with fullscreen + landscape lock
-- 🔊 Generated audio — underwater ambience plus catch and game-over cues (Tone.js), with a mute toggle
-- 🏆 Global leaderboard — opt-in score submit and top-10 standings (FastAPI + SQLite)
-- ⏱️ 60-second runs with a locally-saved personal best
+- 📱 Mobile + desktop — virtual joystick and mouse, with fullscreen + landscape lock; installable PWA
+- 🔊 Audio — underwater ambience plus catch, game-over, and new-best cues, with a sound toggle
+- 🏆 Global leaderboards — Easy / Normal / Hardcore × desktop / mobile, opt-in top-10 submit (FastAPI + SQLite)
+- ⏱️ 60-second runs with a locally-saved personal best per difficulty
+
+---
+
+## Docs
+
+| File | What's in it |
+|---|---|
+| [GDD.md](GDD.md) | Game design: rules, mechanics, tuning parameters |
+| [SPEC.md](SPEC.md) | Tech stack, architecture, API contracts, data model, infra |
+| [DESIGN.md](DESIGN.md) | Visual design system: tokens, layout, sprites, motion, copy voice |
+| [LEARNINGS.md](LEARNINGS.md) | Hard problems hit while building it, root causes, and fixes |
+| [ROADMAP.md](ROADMAP.md) | Shipped, planned, and the open mobile backlog |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Coding conventions |
 
 ---
 

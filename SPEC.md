@@ -2,7 +2,9 @@
 
 > Quick-reference for the tech stack, API contracts, data models, and
 > infrastructure. If you're returning to this project after a gap, start here
-> and GDD.md — everything else follows from these two.
+> and GDD.md — everything else follows from these two. Visual and layout rules
+> are in DESIGN.md; the reasoning behind non-obvious decisions is in
+> LEARNINGS.md.
 
 ---
 
@@ -16,6 +18,7 @@
 | Backend | FastAPI (Python 3.11) | Standard Pi stack, serves both API and static frontend |
 | Database | SQLite 3 | Single-table leaderboard, no concurrent writes, no migration complexity |
 | Audio | HTML5 Audio (mp3) | Real recorded sounds in public/audio/ — ambient loop + SFX |
+| PWA | vite-plugin-pwa (Workbox `generateSW`) | Installable, offline shell; no hand-written service worker |
 | Server | systemd service `hunter` | Type=simple, auto-restart, same pattern as all Pi services |
 | Tunnel | Cloudflare Tunnel `pi-home` | hunter.job-joseph.com → localhost:8013 |
 
@@ -23,50 +26,59 @@
 
 ## Repository Layout
 
+Tests sit next to the code they cover (`*.test.js[x]`), so they're omitted below.
+
 ```text
 hunter/                              ← repo root
     frontend/
         src/
-            components/              ← React UI components
-                StartScreen.jsx
-                EndScreen.jsx
+            components/              ← React UI only, no game logic
+                StartScreen.jsx      ← title, difficulty, Play/Leaderboard/How to play
+                EndScreen.jsx        ← score, PB, qualify-to-submit, top preview, offline handling
                 PauseScreen.jsx
+                Leaderboard.jsx      ← LeaderboardOverlay + LeaderboardList + API client + qualifies()
+                Settings.jsx         ← sound toggle
+                Tutorial.jsx         ← 3-slide first-play overlay (canvas illustrations)
+                RotationToast.jsx    ← portrait hint, once per session
+                AttractBackground.jsx← start-screen Boids sim; own canvas + rAF loop
                 Minimap.jsx
                 HUD.jsx              ← score + timer overlay
             hooks/
-                useGameLoop.js       ← requestAnimationFrame loop
-                useBoids.js          ← simulation state + update logic
-                useInput.js          ← mouse (desktop) + virtual joystick (mobile). Joystick: fixed bottom-left, touch controls direction + speed via displacement. Mouse: direct world coordinate tracking, unchanged from previous sessions.
-                useSound.js          ← HTML5 Audio — ambient loop, catch/end/congrats sfx, mute toggle
-                useFullscreen.js     ← Fullscreen API + orientation lock
+                useGameLoop.js       ← rAF loop, dt/dtSeconds, frame cap
+                useBoids.js          ← school state, double-buffered tick
+                useInput.js          ← mouse (desktop) + invisible fixed joystick (mobile)
+                useSound.js          ← HTML5 Audio: ambient loop + catch/end/congrats SFX
+                useFullscreen.js     ← Fullscreen API + orientation lock/unlock
+                useCompactViewport.js← isCompact (innerHeight < 500)
             constants/
                 boids.js             ← ALL tuning parameters (see GDD.md)
-                theme.js             ← Ocean color palette + sprite config
-            game/
-                boids.js             ← Boids update functions (pure JS, no React)
-                renderer.js          ← Canvas draw functions  # drawHUD() was removed — HUD is React (see React/Canvas boundary); shark is a multi-shape canvas sprite (body ellipse + fins + eye), no image files
-                particles.js         ← Particle system
-                camera.js            ← Camera/viewport transform
-            App.jsx                  ← Screen router (start → game → end)
+                theme.js             ← theme palettes (see DESIGN.md)
+            game/                    ← pure JS, no React
+                boids.js             ← Boids forces + updateFish/updateSchool (+ *Into variants)
+                predator.js          ← stepPredator (+ stepPredatorInto), resolveCatches
+                attract.js           ← attract-mode autonomous shark + respawn
+                renderer.js          ← drawFish/drawShark/drawSchool/drawMinimap
+                particles.js         ← bubble burst lifecycle + draw
+                camera.js            ← world ↔ screen transform, clamped to world
+            utils/                   ← personalBest.js, platform.js, time.js
+            test/                    ← setup.js, deviceStubs.js (visibility/orientation/visualViewport stubs)
+            settings.js              ← audio setting single source of truth
+            App.jsx                  ← screen router + game wiring (start → game → end)
             main.jsx
-        public/
-            favicon.ico
+        public/                      ← favicon.ico, icon-192/512.png, audio/*.mp3
         index.html
-        vite.config.js
+        vite.config.js               ← React + Tailwind + PWA plugins, /api dev proxy
+        vitest.config.js
         tailwind.config.js
         package.json
     backend/
         main.py                      ← FastAPI app
+        tests/                       ← pytest suite
         leaderboard.db               ← SQLite (gitignored, auto-created)
         hunter.service               ← systemd unit
-        requirements.txt
-    CLAUDE.md
-    GDD.md
-    SPEC.md
-    README.md
-    ROADMAP.md
-    CONTRIBUTING.md
-    .gitignore
+        requirements.txt / requirements-dev.txt
+    CLAUDE.md  GDD.md  SPEC.md  DESIGN.md  LEARNINGS.md
+    README.md  ROADMAP.md  CONTRIBUTING.md  .gitignore
 ```
 
 ---
@@ -127,14 +139,9 @@ hand-writes either. `registerType: 'autoUpdate'` plus the plugin's default
 **Manifest** (`display: 'standalone'`, `theme_color`/`background_color:
 '#0a1628'`, `start_url: '/'`):
 
-- `orientation: 'any'`, deliberately **not** `'landscape'`. Manifest
-  orientation applies to the whole installed app: start screen, settings,
-  leaderboard, tutorial, not just an in-progress round. Gameplay already
-  locks to landscape imperatively via `screen.orientation.lock()` in
-  `useFullscreen.js`, scoped to only while playing. A manifest-level
-  `'landscape'` lock would force landscape on every other screen too, which
-  the app deliberately does not do (StartScreen has a portrait-compatible
-  compact layout; RotationToast nudges rather than blocks).
+- `orientation: 'any'`, deliberately **not** `'landscape'`. A manifest lock
+  applies to every screen. Gameplay locks landscape imperatively in
+  `useFullscreen.js`, scoped to play only.
 - Icons: `icon-192.png` (`purpose: 'any'`) and `icon-512.png` (`purpose: 'any
   maskable'`).
 
@@ -148,26 +155,19 @@ hand-written service worker code):
 | `public/audio/*.mp3` (4 files, ~184KB) | CacheFirst + `rangeRequests: true`, `hunter-audio` cache | See below |
 | `/api/*` | NetworkOnly, always | A stale cached leaderboard response isn't just cosmetic: `qualifies()` reads the last entry's score as the live 10th-place cutoff, so a stale response can offer submit for a score that no longer ranks, or hide it for one that does |
 
-`index.html` is deliberately **excluded** from the default precache
-(`globPatterns` has no `html` extension), and `navigateFallback: null` is set
-explicitly. Without that, `vite-plugin-pwa` defaults to registering its own
-`NavigationRoute` bound to the precache ahead of any custom `runtimeCaching`
-rules, silently defeating the NetworkFirst rule above even though
-`index.html` was never actually precached. This was caught by inspecting the
-generated `sw.js`, not by assumption, and is worth re-checking after any
-`vite-plugin-pwa` upgrade.
+**Invariants (re-check after any `vite-plugin-pwa` upgrade by reading the
+generated `dist/sw.js`):**
 
-**Audio and the Range-request gotcha:** Workbox's default precache route has
-no support for HTTP Range requests, and Chrome's media pipeline can issue a
-byte-range `GET` for `<audio>` playback even on small files. A cached
-response served as a plain `200` against a Range request can fail, and the
-failure mode is silent audio, only in the installed app, easy to miss in
-normal browser-tab testing. The four MP3s are therefore **not** in the
-default precache; they're routed through a dedicated `CacheFirst` entry with
-`rangeRequests: true` (the declarative Workbox shortcut for
-`workbox-range-requests`). Trade-off: the ambient loop still warms almost
-immediately (it's preloaded on mount by `useSound.js`), but the three
-one-shot SFX only cache on first trigger, not at install time.
+- `index.html` is **excluded** from the precache (`globPatterns` has no
+  `html`) **and** `navigateFallback: null` is set. The plugin's default
+  fallback registers a precache-bound navigation route ahead of
+  `runtimeCaching` and silently defeats NetworkFirst.
+- The MP3s are **not** precached. Workbox's precache route doesn't support
+  Range requests, and Chrome can request `<audio>` by byte range, which
+  produces silent audio in the installed app only. The trade-off is that the
+  three one-shot SFX cache on first play, not at install.
+
+Background: LEARNINGS.md §6.
 
 ### Offline Behavior (Session 21/22)
 
@@ -175,31 +175,18 @@ one-shot SFX only cache on first trigger, not at install time.
 via `navigator.onLine`, listening for `online`/`offline` events for the
 lifetime of the screen.
 
-- **Offline:** submission is blocked outright, with no name input, no POST
-  attempted, just a plain message instead ("You're offline, scores can't be
-  submitted right now"). This holds regardless of personal-best status.
-  Deliberate design decision, not an oversight: `qualifies()` needs a live
-  board to compare the score against the current 10th place, so offline
-  there is no way to know whether a score would even rank. Queuing the
-  submission for later was considered and rejected, since it would mean
-  either prompting for a name on every offline round (most of which would
-  never actually qualify) or deferring the qualification check to flush time
-  (submitting something the player was never shown as qualifying). Both are
-  worse than telling the player plainly that submission isn't available
-  right now.
-- **Online but the fetch failed:** keeps the older personal-best fallback.
-  A transient server hiccup is not the same as submission being
-  fundamentally impossible.
-- **The personal-best flourish always shows**, offline or not. It's
-  computed purely from `localStorage`, so an offline round is never a dead
-  end for the player.
-- On reconnect, the preview fetch is retried automatically. A request-id
-  guard in `loadPreview()` (Session 22 Bug 2) discards a stale, late-arriving
-  response from an earlier offline attempt if a newer request has already
-  resolved. Without it, a real-device race (the offline request can take a
-  long time to actually reject, not fail instantly) could let a late
-  rejection overwrite a just-succeeded reconnect fetch, which read as
-  "Couldn't load scores" persisting despite a healthy network.
+- **Offline:** submission is blocked outright: no name input, no POST, just
+  a plain message. This applies regardless of personal-best status, because
+  `qualifies()` needs a live board. Queuing was considered and rejected
+  (LEARNINGS.md 6.5).
+- **Online but the fetch failed:** falls back to the personal-best rule
+  (show the prompt on a new PB).
+- **The personal-best flourish always shows**, because it's computed from
+  `localStorage`.
+- On reconnect, the preview fetch is retried. A **request-id guard** in
+  `loadPreview()` ignores any response superseded by a newer request. An
+  offline request can reject long after a successful retry (LEARNINGS.md
+  3.2).
 
 ### Round Lifecycle and Input (Session 23)
 
@@ -207,143 +194,68 @@ lifetime of the screen.
 fire first:
 
 - **Fullscreen exit** (`handleFullscreenExit`, `App.jsx`): fires on
-  `fullscreenchange`, the original path, covering the desktop Escape/alt-tab
-  case and any browser-tab back gesture that exits fullscreen.
-- **`visibilitychange`** (`App.jsx`): fires whenever `document.hidden`
-  becomes true during play. Added because the fullscreen path is not
-  guaranteed in a standalone installed session, where the app may already be
-  fullscreen and a back gesture may background it without ever firing
-  `fullscreenchange`. Device-verified on the S23 FE: the Android back
-  gesture pauses correctly in standalone mode via this path.
+  `fullscreenchange`. This covers desktop Escape/alt-tab and browser-tab back
+  gestures.
+- **`visibilitychange`** (`App.jsx`): fires when `document.hidden` becomes
+  true during play. This covers standalone (installed) sessions, where
+  backgrounding may never fire `fullscreenchange`.
 
 `pauseGame()` only acts while `stateRef.current === 'playing'`, so whichever
 path fires first wins and the other is a no-op.
 
-**`dtSeconds` clamp.** `useGameLoop.js` caps `dtSeconds` (the value that
-decrements the round timer) at 0.25s per frame, in addition to the existing
-`dt` (motion) cap of 3. This is a defensive backstop, not the primary fix:
-with the `visibilitychange` pause above, the loop should already be stopped
-before a large frame gap can occur. The clamp exists for the case where
-pausing is somehow bypassed, so a single frame can never charge more than a
-quarter-second against the round clock regardless.
+**Clamps.** `useGameLoop.js` caps `dt` (motion) at 3 and `dtSeconds` (round
+timer) at **0.25 s** per frame. The `dtSeconds` clamp is a backstop: the
+visibility pause should stop the loop before a large gap occurs, but no
+single frame can charge more than a quarter-second to the round clock
+regardless.
 
-**Stale joystick input.** `useInput.js` clears `inputPosRef` and
-`joystickRef` on `visibilitychange` (hidden) and `window blur`, in addition
-to the existing `touchend`/`touchcancel` handling. An interrupted drag (a
-call, the notification shade, an app switch) does not always deliver a
-touch-end event, and without this the shark would resume moving toward a
-stale vector with no finger on the screen.
+**Stale input.** `useInput.js` clears `inputPosRef`/`joystickRef` on
+`touchend`/`touchcancel`, **and** on `visibilitychange` (hidden) and window
+`blur`, because an interrupted drag may never deliver a touch-end.
 
-**Orientation lock.** `useFullscreen.js`'s `exit()` now releases the
-orientation lock (`screen.orientation.unlock()`) alongside exiting
-fullscreen, guarded the same way as the lock call. Chrome releases the lock
-implicitly when fullscreen ends, but that was never guaranteed, and a
-standalone session can exit gameplay without necessarily ending fullscreen
-in the same way a browser tab does.
+**Orientation lock.** `useFullscreen.js`'s `exit()` calls
+`screen.orientation.unlock()`, guarded like the lock call.
 
-### Layout and Safe-Area (Session 24)
+### Layout and Safe-Area
 
-**Compact viewport layout.** `hooks/useCompactViewport.js` is the single
-shared mechanism for adapting to constrained viewport height (landscape
-phones): it returns `isCompact` (`window.innerHeight < 500`), re-evaluated
-on `resize`/`orientationchange`. All six screens use it: `StartScreen`,
-`EndScreen`, `Tutorial`, `LeaderboardOverlay` (`Leaderboard.jsx`),
-`Settings`, and `PauseScreen` (the last two added in Session 26). Each
-applies its own compact-mode reductions on top of the shared boolean
-(smaller type, tighter gaps, fewer leaderboard rows, and so on); the hook
-only supplies the boolean, not the styling. `Settings` and `PauseScreen`
-already fit comfortably under a 393px landscape viewport before Session 26
-(computed at roughly 224px and 172px respectively). Wiring the hook in
-was consistency and future headroom, not a clipping fix; there was nothing
-to fix on those two screens.
+The compact-viewport hook, per-screen variants, scroll fallback, leaderboard
+list-only scroll, and `--safe-*` inset rules are specified in **DESIGN.md
+"Layout"**. The one rule that lives in input code:
 
-`EndScreen`, `Tutorial`, `Settings`, and `PauseScreen` also wrap their
-content in a scroll container (`overflow-y-auto overscroll-contain` on the
-root, `min-h-full` centering on an inner div) as a fallback: it centers
-content that fits and scrolls content that doesn't, rather than silently
-clipping. Compact mode is what keeps this from actually being needed at a
-393px landscape height in the realistic worst case; the scroll container
-is the safety net, not the fit strategy.
-
-`LeaderboardOverlay` takes a different approach, since a 10-row board can't
-be made to fit by shrinking spacing alone: the card caps at `max-h-[90dvh]`
-and only the ranked-list region is `overflow-y-auto`, so the title,
-difficulty tabs, platform toggle, and Close button stay pinned outside that
-region and reachable regardless of board size. Keep this structure when
-touching `LeaderboardOverlay`: moving the scroll container back onto the
-whole card would let the Close button clip again at a full board.
-
-**Safe-area insets.** `index.css` defines `--safe-top`/`--safe-bottom`/
-`--safe-left`/`--safe-right` as CSS custom properties sourced from
-`env(safe-area-inset-*, 0px)`. They resolve to `0px` on any device without
-a cutout, rounded-corner, or gesture-bar inset, so this is a no-op there,
-including in every existing test (jsdom never loads `index.css`). Applied
-to corner-anchored controls (`StartScreen`'s settings/audio buttons and
-"Best played in landscape" hint, `Tutorial`'s Skip, `Settings`' close,
-`Minimap`, `RotationToast`) via Tailwind arbitrary properties, e.g.
-`[top:calc(1rem_+_var(--safe-top))]` in place of a plain `top-4`.
-
-The joystick base in `useInput.js` composes the same insets into its
-actual touch geometry, not just a visual (nothing draws the joystick at
-all, see `renderer.js`, Session 8). `insetRef` is read via
-`getComputedStyle(document.documentElement)`, cached, and refreshed on
-`resize`/`orientationchange` rather than on every `touchmove`. The insets
-add on top of `JOYSTICK_MARGIN` (48px, Session 23/B9); they do not replace
-it. This composition is easy to break by accident: a future change to
-either `JOYSTICK_MARGIN` or the inset-reading logic should keep both
-additive, not have one substitute for the other, or B9's Android
-gesture-strip clearance and B3's cutout clearance stop composing and one
-of the two regresses silently.
+**Joystick insets compose with the margin.** `useInput.js` adds the
+safe-area insets (read via `getComputedStyle`, cached in `insetRef`,
+refreshed on `resize`/`orientationchange`) **on top of** `JOYSTICK_MARGIN`
+(48px) to get the joystick's touch geometry. Keep the two additive. If one
+substitutes for the other, either the Android gesture-strip clearance (B9)
+or the cutout clearance (B3) silently regresses.
 
 ### Performance (Session 25)
 
 Two named, deliberately-raisable constants in `constants/boids.js`:
 
-- **`MAX_DEVICE_PIXEL_RATIO = 2`**, applied in `App.jsx`'s `sizeCanvas`. The
-  art is flat fills and thin strokes, not fine detail, so a real DPR above
-  this (2.75 on the S23 FE) buys negligible visual quality for a large
-  pixel-count cost. Clamping cuts backing-store pixel count by roughly 47%
-  on that device (2340x1081 down to 1702x786 at an 851x393 CSS viewport).
-- **`TARGET_FPS = 60`**, read by `useGameLoop.js`. rAF fires at the
-  display's native refresh rate (up to 120Hz on the S23 FE), so an uncapped
-  loop runs the O(n^2) boids pass and the full-canvas repaint twice as
-  often as needed. Named so raising it (e.g. to 120 for a future
-  high-refresh preference) is a one-line change, not a rewrite.
+- **`MAX_DEVICE_PIXEL_RATIO = 2`**, applied in `sizeCanvas` (`App.jsx`) and
+  in `AttractBackground.jsx`. This is about 47% fewer backing-store pixels
+  at DPR 2.75.
+- **`TARGET_FPS = 60`**, read by `useGameLoop.js` and `AttractBackground.jsx`.
+  Raising it later is a one-line change.
 
-**Frame-skip behavior.** `useGameLoop.js`'s rAF callback still runs on
-every native frame, but only calls `update()`/`draw()` when at least
-`1000 / TARGET_FPS` ms (minus a small jitter tolerance) has passed since
-the last frame that actually ran them. The internal `lastRef` timestamp
-only advances on a frame that runs `update()`/`draw()`, so a skipped
-frame's elapsed time is not dropped, it carries forward and is included in
-the next processed frame's `dt`/`dtSeconds`. This is what keeps round
-length and motion identical between a 120Hz device (which now processes
-roughly every other native frame) and a 60Hz device (which processes
-nearly every native frame): both end up delivering the same total
-`dt`/`dtSeconds` over the same wall-clock duration, just via a different
-number of native ticks. See `useGameLoop.test.js`'s "frame cap" tests for
-the simulated 60Hz-vs-120Hz comparison.
+**Frame skip.** The rAF callback runs on every native frame but only calls
+`update()`/`draw()` once `1000 / TARGET_FPS` ms (minus a small jitter
+tolerance) have passed. **`lastRef` advances only on processed frames**, so
+a skipped frame's time carries into the next processed frame's
+`dt`/`dtSeconds`. Round length and motion are identical at 60 Hz and 120 Hz
+(see the "frame cap" tests in `useGameLoop.test.js`). `AttractBackground`
+duplicates this logic rather than sharing `useGameLoop.js`, on purpose (see
+CLAUDE.md).
 
-**Hot-loop allocation avoidance.** `boids.js`, `predator.js`, and
-`particles.js` each have a buffer-reusing variant (`updateFishInto`/
-`updateSchoolInto`, `stepPredatorInto`, `updateParticlesInPlace`) used only
-by `useBoids.js`/`App.jsx`'s hot path, alongside the original pure
-functions, which are unchanged and still what the unit tests exercise.
-`renderer.js`'s `drawSchool` and `particles.js`'s `drawParticles` also
-inline `worldToScreen`'s arithmetic instead of allocating a `{x, y}`
-object per fish/particle per draw frame; `camera.js`'s `worldToScreen`
-itself is untouched and still used elsewhere (e.g. mouse input mapping in
-`useInput.js`). See CLAUDE.md for the two distinct patterns this uses
-(double-buffering for boids vs in-place mutation for the predator) and
-why they are not interchangeable.
-
-**AttractBackground (Session 26).** `AttractBackground.jsx`'s own canvas
-sizing and `requestAnimationFrame` loop reuse the same
-`MAX_DEVICE_PIXEL_RATIO`/`TARGET_FPS` constants above, with the identical
-frame-skip carry-forward logic. It deliberately does NOT import or share
-`useGameLoop.js` itself; the two loops stay fully independent, matching
-this component's own header comment. See CLAUDE.md for why the frame-skip
-logic is duplicated rather than extracted into a shared helper.
+**Hot-loop allocation avoidance.** The hot path (`useBoids.js`, `App.jsx`)
+uses buffer-reusing variants: `updateFishInto`/`updateSchoolInto`
+(double-buffered), `stepPredatorInto` (in place), and
+`updateParticlesInPlace`. The original pure functions are unchanged and are
+what the unit tests exercise. Equivalence tests compare the two for exact
+equality. `drawSchool` and `drawParticles` inline `worldToScreen`'s
+arithmetic instead of allocating `{x, y}` per object. CLAUDE.md explains
+which mutation pattern applies where.
 
 ---
 
@@ -629,22 +541,15 @@ npm run test        # vitest run
 npm run test:watch  # vitest (watch mode)
 ```
 
-**On `main`, this currently reports 272 tests, all passing.** Phase 0
-(Session 20) introduced three deliberate fail-first regression markers for
-two known bugs (A2's `dtSeconds` clamp, one test; B9's joystick margin, two
-tests). Phase 2 (Session 23) fixed both, and each test now passes because
-the code changed, not because the assertion did. No deliberately-failing
-tests remain in the suite. Phase 3 (Session 24) added 22 tests covering the
-compact-viewport layout branches and the joystick's safe-area inset
-composition; jsdom has no layout engine, so these prove which branch
-renders at a given viewport, not that content visually fits (see
-ROADMAP.md A14). Phase 4 (Session 25) added 13 tests: the DPR clamp, the
-frame cap's skip/accumulate/60Hz-vs-120Hz-parity behavior, and equivalence
-proofs (exact trajectory comparison against the original pure functions,
-not just passing assertions) for the three hot-loop optimizations. Session
-26 added 14 tests: Settings/PauseScreen compact-layout wiring (PauseScreen
-had no dedicated test file before this session) and AttractBackground's
-DPR clamp and frame-cap skip logic.
+**On `main`, this reports 272 tests, all passing.** No tests are
+deliberately red. `src/test/deviceStubs.js` provides `visibilitychange`,
+`visualViewport`, and `screen.orientation` stubs.
+
+**Limits:** jsdom has no layout engine, so the compact-layout tests prove
+*which branch renders* at a given viewport, not that content fits. Clipping
+is verified on a real device. The hot-loop optimizations are covered by
+exact-equality equivalence tests against the original pure functions. See
+LEARNINGS.md §10 for the fail-first and blind-spot history.
 
 ---
 

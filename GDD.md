@@ -1,8 +1,10 @@
 # GDD.md — Hunter: Game Design Document
 
-> This is the canonical game design reference.
-> All design decisions, parameters, and rationale live here.
+> This is the canonical game design reference: rules, mechanics, parameters.
 > When a parameter is changed after playtesting, update this file.
+> Visual design (palette, sprites, layout, motion, copy voice) lives in
+> DESIGN.md. Code contracts live in SPEC.md. The history behind decisions
+> lives in LEARNINGS.md.
 
 ---
 
@@ -20,17 +22,10 @@ the player what works through natural feedback.
 
 ## Themes
 
-Two themes share identical physics. Only sprites, colors, and particles differ.
-
-| Element | Ocean (v1) | Sky (v2) |
-|---|---|---|
-| Background | Dark navy `#0a1628` | Dusk gradient `#1a1a2e → #e8956d` |
-| Prey | Silver/white chevron fish | Small V-shape birds |
-| Predator | Canvas-drawn shark — streamlined body ellipse, dorsal fin triangle, tail fin, darker underside. Pure canvas shapes, no image files. Rotates smoothly with movement direction. | Brown eagle (larger V-shape) |
-| Particles on catch | Bubble burst | Feather burst |
-| Ambient | Faint caustic light pattern | Faint cloud shapes |
-
-**v1 ships Ocean only. Sky is v2.**
+Two themes share identical physics. Only sprites, colors, and particles
+differ: Ocean (shark + fish, bubble burst) in v1, and Sky (eagle + birds,
+feather burst) in v2. **v1 ships Ocean only.** The palettes and sprite specs
+are in DESIGN.md.
 
 ---
 
@@ -80,31 +75,19 @@ lock made mobile equivalent to desktop, breaking the split.
 
 ---
 
-## Fish Sprites
+## Sprites and Game-State Color
 
-Shape: compact kite/diamond (~16px long) — a sharp point at the nose (front)
-and a sharp point at the rear, widest in the middle. A small separate rhombus
-tail block sits just behind the rear point, drawn in a lighter colour. Straight
-lines only, no eye.
+Sprite geometry and colors are in DESIGN.md "Shapes" and "Colors". The rules
+that matter to gameplay:
 
-Color states:
-- Calm: body white/silver #E8EDF0, tail block #C0C8D0 — school not within flee radius
-- Fleeing: body teal #00BCD4, tail block #00A0B4 — fish within FLEE_RADIUS of predator
-- Glow on fleeing: canvas shadowBlur in teal on the body, settings-gated (default off)
-
----
-
-## Predator Sprite
-
-Angular silhouette (~56px long) — a single quadrilateral body (dark #0d1f2d),
-widest toward the rear-top and tapering to a sharp nose, plus a forked V-tail
-drawn as a separate sub-path with a small gap behind the body. Straight lines
-only; a small red #FF4444 circle eye near the front for heading clarity is the
-one non-straight shape.
-Contrast via teal outline stroke (#00BCD4 at 60% opacity) and a soft teal shadow
-glow (shadowBlur: 12, shadowColor: #00BCD4 at 40%) so the dark body reads at any
-screen brightness while staying menacing.
-Front nose tip is the catch point — aligns with SHARK_MOUTH_OFFSET = 28.
+- **Calm vs fleeing.** A fish inside the current difficulty's `FLEE_RADIUS`
+  of the predator is drawn teal with a pale-cyan glow, and calm fish are
+  near-white. Color is how the player reads the flee radius, so there's no
+  radius circle.
+- **Glow is permanent.** There's no toggle; it was removed in Session 15
+  (see LEARNINGS.md 11.1). Attract-mode fish are the one exception: they
+  render without glow.
+- **The shark's nose tip is the catch point**, at `SHARK_MOUTH_OFFSET = 28`.
 
 ---
 
@@ -112,13 +95,6 @@ Front nose tip is the catch point — aligns with SHARK_MOUTH_OFFSET = 28.
 
 Accessible via gear icon on start screen, top-left corner.
 Full-screen overlay, same dark navy background.
-
-### Glow on fleeing prey (permanent, no toggle)
-A bright pale-cyan halo (canvas shadowBlur 14, `#9BF6FF` — deliberately lighter
-than the teal body so it reads as a distinct glow) is drawn on every fleeing fish,
-unconditionally. The old glow toggle was removed in Session 15 (it wasn't worth
-further UI/debug time); glow is now always on. Attract-mode background fish are the
-one exception — they pass a local `glow=false` for smooth idle rendering.
 
 ### Audio
 | Setting | Key | Default | Description |
@@ -160,30 +136,12 @@ Text: "Rotate your phone for the best experience 🔄"
 
 ---
 
-## Compact Viewport Layout (Session 24/26)
+## Compact Viewport Layout
 
-Every screen adapts to constrained viewport height (landscape on phones),
-via a single shared hook, `useCompactViewport()`
-(`hooks/useCompactViewport.js`). When viewport height < 500px, `isCompact`
-becomes true: title/heading sizes shrink, vertical gaps and padding tighten,
-and each screen's own layout-specific reductions apply (see below).
-Detected via `window.innerHeight` on mount and re-checked on
-resize/orientationchange.
-
-All six screens use it: Start Screen, End Screen, Tutorial, the
-Leaderboard overlay, Settings, and Pause Screen (the last two added in
-Session 26, closing out ROADMAP.md B12). Settings and Pause Screen already
-fit comfortably under a 393px landscape viewport before that session, so
-wiring the hook in there was consistency and future headroom, not a fix
-for a live clipping bug.
-
-On the Start Screen specifically, compact mode alone is sufficient: all
-elements remain visible without scrolling, no fallback needed. The other
-five screens each also get a scroll fallback (see their own sections
-below) as a safety net, not because it's currently load-bearing on every
-one of them, but for consistency and because content on some of them
-(End Screen, Tutorial, the Leaderboard overlay) is heavier and less
-bounded.
+Every screen has a compact variant for viewport heights under 500px
+(landscape phones), via the shared `useCompactViewport()` hook. The
+per-screen variants, scroll fallback, and safe-area rules are in DESIGN.md
+"Layout".
 
 ---
 
@@ -218,12 +176,9 @@ bounded.
 (`EDGE_REPULSION_RADIUS`) of any world edge feel a turning force added to
 their velocity, ramping up to `EDGE_REPULSION_WEIGHT` (6.0) at the wall. They
 curve away naturally and, under normal conditions, never slam into walls.
-Backstopped by a hard positional clamp (Session 22) that prevents a fish from
-physically leaving the world regardless of velocity or whether the force
-balance holds. A fish pinned against a wall by sustained predator pressure
-was observed escaping off-screen before this was added; see ROADMAP.md
-Session 22 Bug 3 and the Difficulty Parameters table below for the tuning
-rationale.
+A hard positional clamp backstops this, so a fish can never physically leave
+the world. Invariant: the edge weight must exceed the worst-case
+`FLEE_WEIGHT` (4.0, Hardcore) with margin. LEARNINGS.md 2.5 explains why.
 
 **Predator (shark):** Hard stop. Predator velocity zeroes on world boundary
 contact. Cornering fish against walls is an intentional and valid strategy.
@@ -297,18 +252,13 @@ Never hardcode these values inline anywhere else.
   (0 at center, full SHARK_SPEED at rim).
 - **Joystick parameters:**
   - `JOYSTICK_RADIUS`: 60px
-  - `JOYSTICK_MARGIN`: 48px (from left and bottom edges; was 40, originally
-    20; raised in Session 23 so the activation zone clears Android's
-    gesture-navigation edge exclusion, see ROADMAP.md B9)
-  - Base ring opacity: 0.4 (was 0.2)
-  - Knob opacity: 0.6 (was 0.4)
+  - `JOYSTICK_MARGIN`: 48px from the left and bottom edges, plus safe-area
+    insets. This clears Android's gesture-navigation strip (ROADMAP B9).
+  - `JOYSTICK_ACTIVATE_RADIUS`: 80px. The joystick is **invisible** (no ring
+    or knob is drawn); tutorial slide 2 tells the player where it is.
 - **Speed:** 3.8 px/frame. Faster than prey base speed but not flee speed —
   player must be tactical, not just fast.
 - **Edge:** Hard stop at world boundary.
-
-### Rendering
-- Shark rendered at 56×28px (was 40×20px) — `SHARK_MOUTH_OFFSET` = 28px (half
-  the body length) keeps the visual front tip aligned with the catch point.
 
 ### Orientation
 - Predator sprite always rotates to face direction of travel
@@ -319,14 +269,10 @@ Never hardcode these values inline anywhere else.
 - Each fish has a **hitbox radius of 12px** centered on its position
 - Every frame: check Euclidean distance from mouth point to each fish center
 - If distance < 12px → catch triggered
-- All catch math is in CSS-pixel world space — `devicePixelRatio` is applied
-  only to the canvas backing store and draw transform, never to simulation
-  coordinates, so the hitbox is the same physical size on HiDPI displays
-- The applied `devicePixelRatio` is capped at `MAX_DEVICE_PIXEL_RATIO` (2,
-  Session 25) on very high-DPR phones, since the flat-fill/thin-stroke art
-  gains nothing visually above that. This only affects the backing-store
-  resolution, not catch math or hitbox size, which stay unaffected either
-  way per the point above
+- All catch math is in CSS-pixel world space. `devicePixelRatio` (capped at
+  `MAX_DEVICE_PIXEL_RATIO` = 2) applies only to the canvas backing store,
+  never to simulation coordinates, so the hitbox is the same size on every
+  display.
 
 ### On Catch
 1. Fish removed from simulation immediately
@@ -350,12 +296,9 @@ Never hardcode these values inline anywhere else.
   cannot persist onto the start screen or leaderboard
 - If Fullscreen API unavailable (some iOS Safari): graceful fallback — game
   runs without lock, no error shown. "Best in landscape" nudge on start screen.
-- **Standalone (installed) sessions:** pausing does not rely on fullscreen
-  alone. A second, independent `visibilitychange` pause path (Session 23)
-  covers the case where the back gesture backgrounds the app without firing
-  `fullscreenchange`, which is possible once there is no browser chrome to
-  exit. Device-verified on the S23 FE: the back gesture pauses correctly in
-  standalone mode.
+- **Backgrounding always pauses.** A second, independent `visibilitychange`
+  pause path covers installed (standalone) sessions, where the back gesture
+  can background the app without firing `fullscreenchange`.
 
 ### Input Handling
 - Touch and mouse handled separately — no unified pointer abstraction
@@ -419,16 +362,8 @@ Never hardcode these values inline anywhere else.
 - **Play Again** and **Menu** buttons
 - **Full Leaderboard** button → shared overlay (difficulty tabs + platform toggle)
 
-**Compact variant (Session 24, `useCompactViewport()`):** a genuine design
-variant on landscape phones, not just tighter spacing. The heading shrinks,
-the top preview shows 3 rows instead of 5, the name input and its Submit
-button sit side by side instead of stacked, and Play Again / Menu / Full
-Leaderboard collapse onto a single row instead of two. This keeps the
-worst realistic case (a qualifying, new-personal-best round, which adds
-both the name-input block and the celebration line) under a 393px
-landscape viewport without needing to scroll. The screen also gets a
-scroll fallback as a safety net for anything not accounted for, not as the
-primary fit strategy (see ROADMAP.md B1/B6).
+On landscape phones the End Screen uses a compact variant (3-row preview,
+single-row actions). See DESIGN.md "Layout".
 
 ---
 
@@ -475,14 +410,8 @@ Slide 3: "Catch as many as you can in 60 seconds" — score counter illustration
 After last slide or skip: set localStorage `hunter_tutorial_seen` = true.
 Never shown again. Accessible again via "How to play" link on start screen.
 
-**Compact variant (Session 24, `useCompactViewport()`):** on landscape
-phones, this is the first-run screen, so it is the worst place to have a
-clipped Next/Play button. The illustration's on-screen display size shrinks
-(CSS only; the canvas still draws its artwork at full resolution, so
-nothing is redrawn or repositioned), title and body text shrink, and the
-gaps between the illustration, text, dots, and button tighten. A scroll
-fallback exists as a safety net (ROADMAP.md B5/B6), same reasoning as the
-End Screen above.
+This is the first-run screen, so a clipped Next/Play button is worst here.
+On landscape phones it uses a compact variant (see DESIGN.md "Layout").
 
 ---
 
@@ -504,37 +433,15 @@ desktop/mobile platform toggle (view-only, session state — it never changes th
 platform a score is submitted under, which is always the player's real device).
 Defaults: the mode just played + the player's detected platform.
 
-**Reachability at any board size (Session 24):** a full 10-row board is
-taller than a 393px landscape viewport, so the overlay card caps its own
-height and only the ranked-list region scrolls (ROADMAP.md B4). The
-title, difficulty tabs, platform toggle, and Close button stay pinned
-outside that scrollable region and are reachable regardless of how many
-rows the board has. `useCompactViewport()` also tightens spacing on
-landscape phones (see "Compact Viewport Layout" above).
-
-API: GET /api/leaderboard?difficulty=easy|normal|hardcore&platform=desktop|mobile
-     POST /api/leaderboard — body includes required `platform`
+The overlay's Close button and controls stay reachable at any board size,
+because only the ranked list scrolls (see DESIGN.md "Layout").
 
 ### Storage
 - **Personal best:** localStorage keys `hunter_pb_<difficulty>` (one per
   difficulty — see "Personal Best" above) — score as integer. Never sent to
   server unless player opts in.
-- **Global leaderboard:** SQLite on Pi at `backend/leaderboard.db`
-
-### Schema
-```sql
-CREATE TABLE IF NOT EXISTS leaderboard (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    score INTEGER NOT NULL,
-    theme TEXT NOT NULL DEFAULT 'ocean',
-    difficulty TEXT NOT NULL DEFAULT 'normal',
-    platform TEXT NOT NULL,             -- 'desktop' | 'mobile' (Session 11)
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
-The `platform` column was added in Session 11; adding it wiped all prior scores
-(no migration/backfill — platform isn't knowable for old rows).
+- **Global leaderboard:** SQLite on Pi at `backend/leaderboard.db`. The
+  schema, API contracts, and validation rules are in SPEC.md.
 
 ### Opt-in Submit Flow
 1. Game ends
@@ -556,21 +463,9 @@ are now two independent things.
 The **start-screen Leaderboard button** and the end-screen "Full Leaderboard"
 button both open the same overlay (difficulty tabs + view-only platform toggle).
 
-### API Endpoints
-
-```text
-GET  /api/leaderboard?difficulty=easy|normal|hardcore&platform=desktop|mobile
-                         → top 10 for that difficulty+platform, score desc
-                         → both params required; missing/invalid → 400
-POST /api/leaderboard    → {name, score, theme, difficulty, platform} → 201
-                         → platform must be desktop|mobile, else 422
-```
-
-Top 10 per difficulty+platform (6 boards). No pagination. No delete. No auth.
-
-POST /api/leaderboard score max is per-difficulty (Session 18), matching each
-mode's fish count: Easy ≤70, Normal ≤60, Hardcore ≤50. A single global cap of
-70 previously let an impossible score through on Normal/Hardcore boards.
+Top 10 per difficulty+platform (6 boards). No pagination, no delete, no
+auth. Server-side score ceilings match each mode's fish count (Easy ≤70,
+Normal ≤60, Hardcore ≤50).
 
 ---
 
@@ -604,7 +499,7 @@ brief reason (see CONTRIBUTING.md "Tuning Discipline").
 
 | Parameter | v1 Value | Notes |
 |---|---|---|
-| `FISH_COUNT` | easy 70 / normal 60 / hardcore 50 | Per-difficulty, not per-device. The old device-based split (`FISH_COUNT_MOBILE` 30 / `FISH_COUNT_DESKTOP` 50) was removed once the landscape lock made mobile equivalent to desktop; see the Difficulty Modes table above |
+| `FISH_COUNT` | easy 70 / normal 60 / hardcore 50 | Per-difficulty, not per-device (the old 30 mobile / 50 desktop split was removed) |
 | `FISH_BASE_SPEED` | 2.5 | px/frame |
 | `FISH_FLEE_SPEED` | 4.0 | px/frame — at predator contact |
 | `SHARK_SPEED` | 3.8 | px/frame — constant across all difficulty modes |
@@ -617,10 +512,10 @@ brief reason (see CONTRIBUTING.md "Tuning Discipline").
 | `COHESION_RADIUS` | 100 | px — wider cohesion pull (from 80) |
 | `COHESION_WEIGHT` | 1.1 | Reduced post-playtest — school was too tight, easy to herd once learned |
 | `ANCHOR_WEIGHT` | 0.02 | Weak center-pull — lowered from 0.05 (too strong, school clumped unnaturally) |
-| `EDGE_REPULSION_RADIUS` | 140 | px from world boundary — raised from 120 (Session 22 tune: fish, 120/3.0, could be pushed off-screen by sustained Hardcore flee pressure at a corner — see ROADMAP.md Session 22) |
-| `EDGE_REPULSION_WEIGHT` | 6.0 | Raised from 3.0. Must exceed the worst-case FLEE_WEIGHT (4.0, Hardcore) with real margin, since flee is a constant-strength force while edge repulsion only ramps up near the wall; a hard positional clamp in updateFish() also backstops this regardless of tuning |
+| `EDGE_REPULSION_RADIUS` | 140 | px from world boundary (raised from 120, Session 22) |
+| `EDGE_REPULSION_WEIGHT` | 6.0 | Raised from 3.0. **Must exceed worst-case `FLEE_WEIGHT` (4.0) with margin**, enforced by a unit test. See LEARNINGS.md 2.5 |
 | `HITBOX_RADIUS` | 12 | px — fish catch detection (raised from 8: prevents single-frame tunnelling past a fish at high closing speed) |
-| `SHARK_OFFSET_MOBILE` | 80 | px above touch point. Legacy, pre-joystick; superseded by `JOYSTICK_RADIUS`/`JOYSTICK_MARGIN` (see the Predator/Player Control section above) |
+| `SHARK_OFFSET_MOBILE` | 80 | Legacy (pre-joystick); unused |
 | `WORLD_WIDTH_MULTIPLIER` | 1.3 | × viewport width (reduced 2.5 → 1.6 → 1.3 — less off-screen territory for fish to flee into) |
 | `WORLD_HEIGHT_MULTIPLIER` | 1.2 | × viewport height (reduced 2.0 → 1.4 → 1.2 — same) |
 | `GAME_DURATION` | 60 | seconds |
@@ -634,7 +529,6 @@ brief reason (see CONTRIBUTING.md "Tuning Discipline").
 - Sky theme (eagle + murmuration)
 - Combo multiplier (2× for 2 catches within 1.5s, 3× for 3, etc.)
 - Option B mode — play as a fish, survive the predator
-- Difficulty select on start screen (adjusts flee weight + fish speed)
 - Particle variety per theme
 - Background parallax layers
 - Mobile haptic feedback on catch
