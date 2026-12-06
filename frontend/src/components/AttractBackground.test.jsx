@@ -7,7 +7,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, act } from '@testing-library/react'
 import AttractBackground from './AttractBackground.jsx'
 import { installVisibilityStub } from '../test/deviceStubs.js'
-import { MAX_DEVICE_PIXEL_RATIO, TARGET_FPS } from '../constants/boids.js'
+import { initAttractFish } from '../game/attract.js'
+import { ATTRACT_FISH_COUNT, MAX_DEVICE_PIXEL_RATIO, TARGET_FPS } from '../constants/boids.js'
+
+// Pass-through spy: the real initAttractFish still runs, but the count it was
+// asked for can be asserted (the canvas ctx is a Proxy, so draws can't be counted).
+vi.mock('../game/attract.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, initAttractFish: vi.fn(actual.initAttractFish) }
+})
 
 function makeFakeCtx() {
   return new Proxy(
@@ -167,5 +175,38 @@ describe('AttractBackground — performance (reuses O8/O10 constants, Session 26
     const callsAfterFirstFrame = stableCtx.fillRect.mock.calls.length
     act(() => rafSpy.fire(1000 + 1000 / TARGET_FPS))
     expect(stableCtx.fillRect.mock.calls.length).toBeGreaterThan(callsAfterFirstFrame) // not skipped
+  })
+})
+
+// The scene is confined to the visible viewport, so it seeds a per-platform
+// count (mobile = touch device) rather than one fixed number.
+describe('AttractBackground — per-platform fish count', () => {
+  function setTouch(points) {
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: points, configurable: true })
+  }
+
+  beforeEach(() => {
+    installRafSpy()
+    initAttractFish.mockClear()
+  })
+
+  afterEach(() => {
+    setTouch(0)
+  })
+
+  it('seeds the mobile count (50) on a touch device', () => {
+    setTouch(5)
+    render(<AttractBackground />)
+    expect(ATTRACT_FISH_COUNT.mobile).toBe(50)
+    expect(initAttractFish).toHaveBeenCalledTimes(1)
+    expect(initAttractFish).toHaveBeenCalledWith(expect.anything(), 50)
+  })
+
+  it('seeds the desktop count (70) on a non-touch device', () => {
+    setTouch(0)
+    render(<AttractBackground />)
+    expect(ATTRACT_FISH_COUNT.desktop).toBe(70)
+    expect(initAttractFish).toHaveBeenCalledTimes(1)
+    expect(initAttractFish).toHaveBeenCalledWith(expect.anything(), 70)
   })
 })

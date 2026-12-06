@@ -573,7 +573,7 @@ npm run test        # vitest run
 npm run test:watch  # vitest (watch mode)
 ```
 
-**On `main`, this reports 301 tests, all passing.** No tests are
+**On `main`, this reports 304 tests, all passing.** No tests are
 deliberately red. `src/test/deviceStubs.js` provides `visibilitychange`,
 `visualViewport`, and `screen.orientation` stubs.
 

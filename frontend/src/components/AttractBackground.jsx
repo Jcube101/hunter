@@ -1,6 +1,7 @@
 // AttractBackground.jsx — decorative, autonomous Boids simulation drawn BEHIND
 // the start screen (roadmap "attract mode"). Purely cosmetic:
-//   - no score, no timer, no leaderboard, no personal best, no platform logic
+//   - no score, no timer, no leaderboard, no personal best (the only platform
+//     logic is picking the fish count: ATTRACT_FISH_COUNT[getPlatform()])
 //   - no sound (and browsers block autoplay pre-interaction anyway)
 //   - no player input; the shark drives itself (game/attract.js)
 //
@@ -18,7 +19,13 @@ import { useEffect, useRef } from 'react'
 import { theme } from '../constants/theme.js'
 import { drawFish, drawShark } from '../game/renderer.js'
 import { initAttractFish, initAttractShark, stepAttract } from '../game/attract.js'
-import { FLEE_RADIUS, MAX_DEVICE_PIXEL_RATIO, TARGET_FPS } from '../constants/boids.js'
+import {
+  ATTRACT_FISH_COUNT,
+  FLEE_RADIUS,
+  MAX_DEVICE_PIXEL_RATIO,
+  TARGET_FPS,
+} from '../constants/boids.js'
+import { getPlatform } from '../utils/platform.js'
 
 // Reuses the same constants the real game loop clamps to (ROADMAP.md O8/O10
 // follow-up, Session 26) — NOT useGameLoop.js itself. This effect stays a
@@ -116,7 +123,7 @@ export default function AttractBackground() {
     const onVisibility = () => (document.hidden ? stopLoop() : startLoop())
 
     size()
-    fish = initAttractFish(world)
+    fish = initAttractFish(world, ATTRACT_FISH_COUNT[getPlatform()])
     shark = initAttractShark(world)
     draw() // paint the first frame synchronously so it's present on first paint
     if (!document.hidden) startLoop()

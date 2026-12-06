@@ -70,8 +70,9 @@ not shark speed.
 Fish count scales inversely with difficulty — Easy has more targets but
 fish are calmer; Hardcore has fewer but each is explosively harder to catch.
 The prestige condition (catching all fish) is genuinely hard on all modes.
-Device-based fish count (30 mobile / 50 desktop) removed — the landscape
-lock made mobile equivalent to desktop, breaking the split.
+Device-based fish count (30 mobile / 50 desktop) removed from the game — the
+landscape lock made mobile equivalent to desktop, breaking the split. (The
+decorative attract / screensaver scene is the one exception; see *Attract Mode*.)
 
 ---
 
@@ -383,9 +384,12 @@ sound, and no player input.
   restarts on return to the start screen (quit-to-menu or reload). Pauses while
   the browser tab is hidden (`visibilitychange`) to save CPU/battery.
 - **Fish:** reuse the exact game Boids math (separation / alignment / cohesion /
-  edge repulsion / anchor) and flee from the autonomous predator. A lighter,
-  fixed count (`ATTRACT_FISH_COUNT`), independent of `FISH_COUNT` /
+  edge repulsion / anchor) and flee from the autonomous predator. A fixed
+  per-platform count (`ATTRACT_FISH_COUNT`: **50 on mobile, 70 on desktop**,
+  where mobile means a touch device), independent of `FISH_COUNT` /
   `DIFFICULTY_SETTINGS`, so difficulty rebalancing never affects the idle scene.
+  The scene is confined to the visible viewport, so desktop gets more fish to
+  keep a large monitor from looking sparse.
 - **Predator AI:** semi-intelligent — seeks the nearest fish blended with a
   wandering heading (`ATTRACT_WANDER_WEIGHT` / `ATTRACT_WANDER_TURN`) so it never
   moves robotically. On proximity (`ATTRACT_CATCH_RADIUS`) it "catches" a fish,

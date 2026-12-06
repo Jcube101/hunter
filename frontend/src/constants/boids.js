@@ -109,7 +109,6 @@ export const MAX_DEVICE_PIXEL_RATIO = 2
 export const TARGET_FPS = 60
 
 // --- Derived helpers (not tuning values; convenience only) ---
-export const MOBILE_BREAKPOINT = 768 // px — viewport width boundary for mobile
 export const INITIAL_VELOCITY_RANGE = 1.5 // ±px/frame randomised spawn velocity
 
 // --- Geometry / feel constants (not in the GDD tuning table, but kept here so
@@ -136,7 +135,10 @@ export const GRACE_PERIOD = 2000 // ms
 // real game never touches the idle background by accident. Not a real round: no
 // score, no timer, no leaderboard, no sound. The autonomous shark seeks the
 // nearest fish with a wander blend; caught fish respawn (nothing is removed).
-export const ATTRACT_FISH_COUNT = 40 // lighter than any difficulty, tuned for smooth idle
+// Per-platform (the real game's FISH_COUNT is per-difficulty only). The scene is
+// confined to the visible viewport, so a fixed 40 looked sparse on a large
+// desktop monitor. "mobile" = touch device, via utils/platform.js getPlatform().
+export const ATTRACT_FISH_COUNT = { mobile: 50, desktop: 70 }
 export const ATTRACT_SHARK_SPEED = 3.2 // px/frame — brisk but calmer than the game's 3.8
 export const ATTRACT_CATCH_RADIUS = 20 // px — mouth-to-fish distance that triggers a respawn
 export const ATTRACT_WANDER_WEIGHT = 0.45 // blend of random wander vs. seek-nearest (0 = pure seek)

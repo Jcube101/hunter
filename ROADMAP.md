@@ -18,7 +18,7 @@ This is a snapshot at ship time. Several items have since been superseded
 - ✅ **Catch mechanic** — mouth-point vs fish hitbox, with particle burst, score pop, screen shake, and catch sound
 - ✅ **World + camera** — finite bounded lake (viewport-scaled), predator-centered camera clamped to bounds
 - ✅ **Minimap** — bottom-right overlay of prey + predator positions
-- ✅ **Adaptive count** — 30 prey on mobile, 50 on desktop
+- ✅ **Fish count** — per difficulty (Easy 70 / Normal 60 / Hardcore 50), the same on every device; the old 30 mobile / 50 desktop split was removed (see GDD.md). Attract/screensaver scene is per-platform (50 mobile / 70 desktop)
 - ✅ **Timer** — 60s countdown, red pulse under 10s
 - ✅ **Scoring** — +1 per catch (no multiplier)
 - ✅ **HUD** — score (top-left), timer (top-right), minimal
@@ -40,7 +40,7 @@ This is a snapshot at ship time. Several items have since been superseded
 - ✅ **Attract mode** — autonomous Boids background on the start screen
 - ✅ **Screensaver mode** — bottom-left button hides all start-screen UI and goes
   fullscreen; Esc / tap exits; wake lock + idle cursor hide
-- ✅ **Test suites** — Vitest/jsdom (301) + pytest (40)
+- ✅ **Test suites** — Vitest/jsdom (304) + pytest (40)
 - ✅ **Installable PWA** — manifest, service worker, offline shell, offline-aware submit
 - ✅ **Mobile hardening** — lifecycle, layout, safe-area, and performance phases (see Phase log)
 

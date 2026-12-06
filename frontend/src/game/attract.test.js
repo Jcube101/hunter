@@ -38,8 +38,8 @@ describe('initAttractShark', () => {
 describe('initAttractFish', () => {
   const world = { width: 800, height: 600 }
 
-  it('defaults to ATTRACT_FISH_COUNT', () => {
-    expect(initAttractFish(world)).toHaveLength(ATTRACT_FISH_COUNT)
+  it('defaults to the desktop ATTRACT_FISH_COUNT', () => {
+    expect(initAttractFish(world)).toHaveLength(ATTRACT_FISH_COUNT.desktop)
   })
 
   it('honors an explicit count override', () => {

@@ -23,7 +23,7 @@ emerges. You steer a shark for 60 seconds and try to catch as many as you can.
 - **Backend:** FastAPI + SQLite serving both the static build and a
   leaderboard API, self-hosted on a Raspberry Pi behind a Cloudflare Tunnel.
 - **Scale of the effort:** 26 build sessions pairing with an AI coding agent
-  (Claude Code). There are **301 frontend + 40 backend tests**, and the mobile
+  (Claude Code). There are **304 frontend + 40 backend tests**, and the mobile
   work was verified on a real Samsung S23 FE.
 
 ## Question → story index
@@ -580,7 +580,7 @@ cheap (§1.3) and verify each change with a measurable check.
 
 ## 10. Testing strategy
 
-### 10.1 From zero tests to 341
+### 10.1 From zero tests to 344
 
 - For the first 16 sessions **there were no tests at all**. The first suite
   (`bf454ae`, Session 17) targeted the riskiest surface, untrusted

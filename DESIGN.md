@@ -577,7 +577,7 @@ rather than in the front matter, where export would silently drop them.
 - **Rotation toast**: fades in 1 s after the start screen loads, stays 4 s,
   fades over 300 ms, and shows once per session.
 - **Attract mode**: the start screen's background runs an autonomous shark
-  (seek nearest fish blended with wander) through a 40-fish school. Caught
+  (seek nearest fish blended with wander) through a 50-fish (mobile) or 70-fish (desktop) school. Caught
   fish respawn elsewhere. It's decorative, so there's no glow, no sound, and
   no input.
 - **Screensaver mode** hides every start-screen control and leaves only the

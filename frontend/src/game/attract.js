@@ -34,8 +34,11 @@ export function initAttractShark(world) {
   }
 }
 
-// The school reuses the game's spawn helper (clustered near center).
-export function initAttractFish(world, count = ATTRACT_FISH_COUNT) {
+// The school reuses the game's spawn helper (clustered near center). Callers
+// pass the platform's count (AttractBackground does); the default is only a
+// fallback for standalone use, since this module stays pure and never reads
+// navigator itself.
+export function initAttractFish(world, count = ATTRACT_FISH_COUNT.desktop) {
   return initFish(count, world)
 }
 
