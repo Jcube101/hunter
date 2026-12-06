@@ -15,6 +15,9 @@ export default function StartScreen({
   onLeaderboard,
   onHowToPlay,
   onOpenSettings,
+  // Optional: omit to hide the screensaver button (App omits it while the
+  // Leaderboard / Settings / Tutorial overlays are open).
+  onScreensaver,
   audioOn,
   onToggleAudio,
   difficulty,
@@ -58,6 +61,31 @@ export default function StartScreen({
       >
         {audioOn ? '🔊' : '🔇'}
       </button>
+
+      {/* Screensaver — bottom-left corner control. Hides every other control and
+          goes fullscreen so only the attract scene is left. Inline SVG, not a
+          glyph: the usual fullscreen codepoint renders inconsistently across
+          Android/iOS/Linux fonts. 44px minimum target (ROADMAP O1). */}
+      {onScreensaver && (
+        <button
+          onClick={onScreensaver}
+          aria-label="Enter fullscreen screensaver"
+          className="absolute [left:calc(1rem_+_var(--safe-left))] [bottom:calc(1rem_+_var(--safe-bottom))] flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-700 px-3 py-2 text-slate-200 transition active:scale-95"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-5 w-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+          </svg>
+        </button>
+      )}
 
       <h1
         className={`font-extrabold tracking-[0.2em] ${

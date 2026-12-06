@@ -21,6 +21,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import App from './App.jsx'
 import { MAX_DEVICE_PIXEL_RATIO } from './constants/boids.js'
+import { installOrientationStub } from './test/deviceStubs.js'
 
 function makeFakeCtx() {
   return new Proxy(
@@ -266,5 +267,180 @@ describe('App — canvas backing store clamps devicePixelRatio (O8)', () => {
     const canvas = mainCanvas()
     expect(canvas.width).toBe(Math.round(window.innerWidth * 1.5))
     expect(canvas.height).toBe(Math.round(window.innerHeight * 1.5))
+  })
+})
+
+// Screensaver mode: the start screen with every control hidden, fullscreen where
+// available. Esc / the fullscreen-exit event / a tap (touch) all lead back out.
+describe('App — screensaver mode', () => {
+  const ENTER = 'Enter fullscreen screensaver'
+  let requestFullscreen
+  let lock
+
+  function setTouch(points) {
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: points, configurable: true })
+  }
+  function setFullscreenElement(el) {
+    Object.defineProperty(document, 'fullscreenElement', { value: el, configurable: true })
+  }
+  // The attract scene's canvas: aria-hidden, unlike the main game canvas.
+  const attractCanvas = () => document.querySelector('canvas[aria-hidden="true"]')
+
+  beforeEach(() => {
+    requestFullscreen = vi.fn().mockResolvedValue(undefined)
+    document.documentElement.requestFullscreen = requestFullscreen
+    ;({ lock } = installOrientationStub())
+  })
+
+  afterEach(() => {
+    delete document.documentElement.requestFullscreen
+    delete document.exitFullscreen
+    delete window.screen.orientation
+    delete navigator.wakeLock
+    setFullscreenElement(null)
+    setTouch(0)
+  })
+
+  it('hides every control, goes fullscreen, and does not lock landscape', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+
+    // Nothing interactive is left on a mouse device: no Play, Leaderboard,
+    // difficulty chips, gear, audio, or the screensaver button itself.
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
+    expect(screen.queryByText('HUNTER')).not.toBeInTheDocument()
+
+    expect(requestFullscreen).toHaveBeenCalledTimes(1)
+    // Flush enter()'s continuation: the lock call (if any) happens AFTER the
+    // awaited requestFullscreen, so asserting before this would pass vacuously.
+    await act(async () => {})
+    expect(lock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the attract scene mounted (same canvas node) so nothing reseeds', () => {
+    render(<App />)
+    const before = attractCanvas()
+    expect(before).not.toBeNull()
+    fireEvent.click(screen.getByLabelText(ENTER))
+    expect(attractCanvas()).toBe(before)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(attractCanvas()).toBe(before)
+  })
+
+  it('exits on Escape (windowed fallback) and restores the start screen', () => {
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+    expect(screen.getByLabelText(ENTER)).toBeInTheDocument()
+  })
+
+  it('ignores other keys', () => {
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+    fireEvent.keyDown(window, { key: 'a' })
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
+  })
+
+  it('exits when real fullscreen ends (browser-handled Esc, Android back gesture)', () => {
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+    setFullscreenElement(document.documentElement)
+    act(() => document.dispatchEvent(new Event('fullscreenchange')))
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument() // entering doesn't exit
+
+    setFullscreenElement(null)
+    act(() => document.dispatchEvent(new Event('fullscreenchange')))
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+  })
+
+  it('still hides the UI when fullscreen is refused, and Esc is still the way out', async () => {
+    requestFullscreen.mockRejectedValue(new Error('denied'))
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+  })
+
+  it('works where the Fullscreen API is absent entirely (iPhone Safari): tap exits', async () => {
+    delete document.documentElement.requestFullscreen
+    setTouch(5)
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit screensaver' }))
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+  })
+
+  it('leaves real fullscreen when exiting via Escape/tap', () => {
+    const exitFullscreen = vi.fn().mockResolvedValue(undefined)
+    document.exitFullscreen = exitFullscreen
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+    setFullscreenElement(document.documentElement)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(exitFullscreen).toHaveBeenCalled()
+  })
+
+  it('is not offered while the Leaderboard, Settings or Tutorial overlay is open', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }))
+    expect(screen.queryByLabelText(ENTER)).not.toBeInTheDocument()
+  })
+
+  it('is not offered over the first-play tutorial', () => {
+    localStorage.removeItem('hunter_tutorial_seen')
+    render(<App />)
+    expect(screen.queryByLabelText(ENTER)).not.toBeInTheDocument()
+  })
+
+  it('holds a screen wake lock only while active, on touch devices', async () => {
+    setTouch(5)
+    const release = vi.fn().mockResolvedValue(undefined)
+    const request = vi.fn().mockResolvedValue({ release, addEventListener: () => {} })
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+
+    render(<App />)
+    await act(async () => {})
+    expect(request).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByLabelText(ENTER))
+    await act(async () => {})
+    expect(request).toHaveBeenCalledWith('screen')
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(release).toHaveBeenCalled()
+  })
+
+  // Approved for phones sleeping mid-screensaver; on desktop it would hold the
+  // monitor on and suppress the OS idle lock indefinitely.
+  it('does not hold a wake lock on a non-touch (desktop) device', async () => {
+    setTouch(0)
+    const request = vi.fn().mockResolvedValue({ release: vi.fn(), addEventListener: () => {} })
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(ENTER))
+    await act(async () => {})
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('does not hide the start screen just because a round ended in fullscreen (flag is explicit)', async () => {
+    // Regression guard for the derive-from-fullscreenElement design: returning
+    // to the menu while the document is still fullscreen must show the UI.
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    // Play put the document into real fullscreen, and the hook saw the event.
+    setFullscreenElement(document.documentElement)
+    act(() => document.dispatchEvent(new Event('fullscreenchange')))
+    await forceRoundEnd(1)
+    // Menu -> start screen while fullscreen is still on (exit() is un-awaited).
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    await waitFor(() => expect(window.__hunter.stateRef.current).toBe('start'))
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
   })
 })

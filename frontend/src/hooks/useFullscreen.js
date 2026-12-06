@@ -5,6 +5,11 @@
 // Safari versions) fails silently — no thrown error, no error shown to the
 // player (GDD.md graceful fallback). onExit fires whenever fullscreen ends,
 // expected or not, so the game can pause.
+//
+// enter({ lockOrientation: false }) goes fullscreen WITHOUT pinning landscape.
+// Gameplay wants the lock; screensaver mode (App.jsx) doesn't, so a phone held
+// in portrait can still be a screensaver. The default stays true so every
+// existing `enter()` call site behaves exactly as before.
 
 import { useState, useCallback, useEffect, useRef } from 'react'
 
@@ -13,7 +18,7 @@ export function useFullscreen(onExit) {
   const onExitRef = useRef(onExit)
   onExitRef.current = onExit
 
-  const enter = useCallback(async () => {
+  const enter = useCallback(async ({ lockOrientation = true } = {}) => {
     const el = document.documentElement
     try {
       if (el.requestFullscreen) await el.requestFullscreen()
@@ -21,6 +26,7 @@ export function useFullscreen(onExit) {
     } catch {
       // Fullscreen unavailable — run windowed, no error shown.
     }
+    if (!lockOrientation) return
     try {
       if (window.screen?.orientation?.lock) {
         await window.screen.orientation.lock('landscape')

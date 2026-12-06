@@ -86,6 +86,40 @@ describe('StartScreen', () => {
     expect(onOpenSettings).toHaveBeenCalled()
   })
 
+  describe('screensaver button', () => {
+    it('renders only when onScreensaver is provided', () => {
+      const { rerender } = render(<StartScreen {...baseProps} />)
+      expect(screen.queryByLabelText('Enter fullscreen screensaver')).not.toBeInTheDocument()
+      rerender(<StartScreen {...baseProps} onScreensaver={() => {}} />)
+      expect(screen.getByLabelText('Enter fullscreen screensaver')).toBeInTheDocument()
+    })
+
+    it('calls onScreensaver when clicked', () => {
+      const onScreensaver = vi.fn()
+      render(<StartScreen {...baseProps} onScreensaver={onScreensaver} />)
+      fireEvent.click(screen.getByLabelText('Enter fullscreen screensaver'))
+      expect(onScreensaver).toHaveBeenCalledTimes(1)
+    })
+
+    // jsdom has no layout engine, so this checks the classes that encode the
+    // spec (DESIGN.md "Layout"), not rendered geometry: bottom-left, offset by
+    // the safe-area insets, 44px minimum target (ROADMAP O1).
+    it('is anchored bottom-left past the safe-area insets with a 44px minimum target', () => {
+      render(<StartScreen {...baseProps} onScreensaver={() => {}} />)
+      const cls = screen.getByLabelText('Enter fullscreen screensaver').className
+      expect(cls).toContain('[left:calc(1rem_+_var(--safe-left))]')
+      expect(cls).toContain('[bottom:calc(1rem_+_var(--safe-bottom))]')
+      expect(cls).toContain('min-h-11')
+      expect(cls).toContain('min-w-11')
+    })
+
+    it('is still present in the compact (landscape phone) layout', () => {
+      Object.defineProperty(window, 'innerHeight', { value: 393, configurable: true })
+      render(<StartScreen {...baseProps} onScreensaver={() => {}} />)
+      expect(screen.getByLabelText('Enter fullscreen screensaver')).toBeInTheDocument()
+    })
+  })
+
   it('uses the compact layout when viewport height is under 500px', () => {
     Object.defineProperty(window, 'innerHeight', { value: 400, configurable: true })
     render(<StartScreen {...baseProps} />)

@@ -70,7 +70,10 @@ export function RotationToast() {
   if (!mounted) return null
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 [bottom:calc(2rem_+_var(--safe-bottom))] z-50 flex justify-center px-4">
+    // 5rem, not 2rem: clears the start screen's bottom-left screensaver button
+    // (1rem margin + 44px target) on a ~360px portrait phone, where the
+    // near-full-width pill would otherwise sit on top of it.
+    <div className="pointer-events-none absolute inset-x-0 [bottom:calc(5rem_+_var(--safe-bottom))] z-50 flex justify-center px-4">
       <div
         className="rounded-full bg-slate-900/90 px-5 py-2.5 text-sm font-medium text-slate-100 shadow-lg ring-1 ring-slate-700 transition-opacity duration-300"
         style={{ opacity: show ? 1 : 0 }}

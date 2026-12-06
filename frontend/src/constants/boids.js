@@ -141,3 +141,8 @@ export const ATTRACT_SHARK_SPEED = 3.2 // px/frame — brisk but calmer than the
 export const ATTRACT_CATCH_RADIUS = 20 // px — mouth-to-fish distance that triggers a respawn
 export const ATTRACT_WANDER_WEIGHT = 0.45 // blend of random wander vs. seek-nearest (0 = pure seek)
 export const ATTRACT_WANDER_TURN = 0.25 // rad/frame — max drift of the wander heading (organic curl)
+
+// --- Screensaver mode (start screen, UI hidden) ------------------------------
+// Idle time with no mouse movement before the pointer is hidden, so a desktop
+// screensaver isn't marred by a stationary cursor. Any movement shows it again.
+export const SCREENSAVER_CURSOR_IDLE_MS = 3000

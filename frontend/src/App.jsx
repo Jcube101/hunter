@@ -18,6 +18,7 @@ import PauseScreen from './components/PauseScreen.jsx'
 import Tutorial from './components/Tutorial.jsx'
 import { Settings } from './components/Settings.jsx'
 import { RotationToast } from './components/RotationToast.jsx'
+import ScreensaverLayer from './components/ScreensaverLayer.jsx'
 import HUD from './components/HUD.jsx'
 import Minimap from './components/Minimap.jsx'
 
@@ -26,6 +27,8 @@ import { useInput } from './hooks/useInput.js'
 import { useFullscreen } from './hooks/useFullscreen.js'
 import { useGameLoop } from './hooks/useGameLoop.js'
 import { useSound } from './hooks/useSound.js'
+import { useWakeLock } from './hooks/useWakeLock.js'
+import { isTouchDevice } from './utils/platform.js'
 
 import { updateCamera, worldToScreen } from './game/camera.js'
 import { drawBackground, drawSchool, drawShark, drawMinimap } from './game/renderer.js'
@@ -60,10 +63,17 @@ export default function App() {
   )
   const [showSettings, setShowSettings] = useState(false)
   const [showLeaderboard, setShowLeaderboard] = useState(false)
+  // Screensaver mode: start screen with every control hidden, fullscreen where
+  // available. An explicit flag set only by its button, NOT derived from
+  // document.fullscreenElement: quitGame() calls exit() un-awaited, so deriving
+  // it would flash the start screen UI-less on return from a round (and leave
+  // it stuck that way if the exit were refused). LEARNINGS.md 4.6.
+  const [screensaver, setScreensaver] = useState(false)
   const stateRef = useRef('start')
   const setGameState = useCallback((s) => {
     stateRef.current = s
     setScreen(s)
+    setScreensaver(false) // a mode of the start screen; never survives leaving it
   }, [])
 
   // Difficulty scales fish flee behavior (not shark speed). Persisted; the flee
@@ -126,9 +136,31 @@ export default function App() {
   const handleFullscreenExit = useCallback(() => {
     // System/back-gesture fullscreen exit during play -> pause.
     if (stateRef.current === 'playing') pauseGame()
+    // Esc / back gesture while in the screensaver -> leave the mode too. In real
+    // fullscreen the browser consumes Esc itself, so this event is the signal.
+    setScreensaver(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const { enter, exit } = useFullscreen(handleFullscreenExit)
+
+  // Screensaver entry. Fullscreen WITHOUT the landscape lock, so a portrait
+  // phone can still be a screensaver. The flag is set first and regardless of
+  // whether fullscreen is granted: where it isn't (iPhone Safari has no
+  // Fullscreen API; desktop may refuse), the mode still hides the UI and the
+  // keydown-Esc / tap-to-exit paths below are the way out. enter() is called
+  // synchronously so requestFullscreen stays inside the click's user gesture.
+  const enterScreensaver = useCallback(async () => {
+    setScreensaver(true)
+    await enter({ lockOrientation: false })
+  }, [enter])
+  const exitScreensaver = useCallback(() => {
+    setScreensaver(false)
+    exit()
+  }, [exit])
+  // Keep a phone's screen on while it's a screensaver. Touch devices only: on
+  // desktop it would hold the monitor on and suppress the OS idle lock for as
+  // long as the mode is left running.
+  useWakeLock(screensaver && isTouchDevice())
 
   // Sound (HTML5 Audio). Kept in a ref so the rAF loop can trigger SFX without
   // re-subscribing; the lifecycle handlers use it too.
@@ -350,6 +382,19 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Esc leaves screensaver mode. In real fullscreen the browser handles Esc
+  // before the page sees it (fullscreenchange above covers that); this listener
+  // is for the windowed fallback (fullscreen refused/unavailable), so desktop
+  // users are never stranded on a control-less screen.
+  useEffect(() => {
+    if (!screensaver) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') exitScreensaver()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [screensaver, exitScreensaver])
+
   // Pause on visibilitychange, independent of the fullscreen-exit pause above
   // (ROADMAP.md O21/A2). The fullscreen path is the only mobile pause trigger
   // today, and it depends on the back/app-switch gesture firing
@@ -426,6 +471,8 @@ export default function App() {
   }, [predatorRef, fishRef, worldRef, inputPosRef])
 
   const isGameView = screen === 'playing' || screen === 'paused'
+  // The screensaver button is only offered on the bare start screen.
+  const overlayOpen = showLeaderboard || showSettings || showTutorial
 
   return (
     <div className="relative h-full w-full overflow-hidden">
@@ -446,14 +493,18 @@ export default function App() {
 
       {/* Attract mode — autonomous Boids sim behind the start-screen UI. Mounted
           only on the start screen, so it stops on play and restarts on return.
-          Rendered before StartScreen so it layers underneath (pointer-events-none). */}
+          Rendered before StartScreen so it layers underneath (pointer-events-none).
+          Stays mounted through screensaver mode (only the UI above it is hidden),
+          so entering/exiting never remounts it and reseeds the scene. */}
       {screen === 'start' && <AttractBackground />}
-      {screen === 'start' && (
+      {screen === 'start' && screensaver && <ScreensaverLayer onExit={exitScreensaver} />}
+      {screen === 'start' && !screensaver && (
         <StartScreen
           onPlay={startGame}
           onLeaderboard={() => setShowLeaderboard(true)}
           onHowToPlay={() => setShowTutorial(true)}
           onOpenSettings={() => setShowSettings(true)}
+          onScreensaver={overlayOpen ? undefined : enterScreensaver}
           audioOn={sound.audioOn}
           onToggleAudio={sound.toggleAudio}
           difficulty={difficulty}
@@ -465,7 +516,7 @@ export default function App() {
         <LeaderboardOverlay difficulty={difficulty} onClose={() => setShowLeaderboard(false)} />
       )}
       {/* Portrait rotation hint — start screen only, touch + portrait, once/session. */}
-      {screen === 'start' && <RotationToast />}
+      {screen === 'start' && !screensaver && <RotationToast />}
       {/* Settings — over the start screen, below the tutorial (z-order). */}
       {screen === 'start' && showSettings && (
         <Settings

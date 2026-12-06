@@ -444,8 +444,9 @@ with four custom properties, which are `0px` on devices without insets:
 Every **corner-anchored control** offsets by its normal margin *plus* the
 inset, with a Tailwind arbitrary property:
 `[top:calc(1rem_+_var(--safe-top))]`, never a plain `top-4`. This applies to the
-Start screen's gear and audio buttons and its landscape hint, Tutorial Skip,
-Settings ✕, the Pause audio toggle, the Minimap, and the RotationToast.
+Start screen's gear, audio, and screensaver buttons and its landscape hint,
+Tutorial Skip, Settings ✕, the Pause audio toggle, the Minimap, and the
+RotationToast.
 Centered content doesn't need it.
 
 ### Gameplay layout
@@ -483,6 +484,7 @@ blur on overlays.
 |---|---|
 | World canvas | Opaque navy fill every frame |
 | Attract-mode canvas (start screen only) | Same art, `pointer-events: none`, beneath all UI |
+| Screensaver layer (`z-10`, screensaver mode only) | Fully transparent, and the only element on screen. Taps exit on touch; hides the mouse cursor when idle. |
 | HUD | Plain text over the canvas, `pointer-events: none` |
 | Pause overlay | `slate-950/70` scrim + `backdrop-blur-sm`. The frozen game stays visible behind it. |
 | Settings (`z-10`), Tutorial (`z-20`) | Opaque navy. These are full screens, not overlays. |
@@ -578,6 +580,9 @@ rather than in the front matter, where export would silently drop them.
   (seek nearest fish blended with wander) through a 40-fish school. Caught
   fish respawn elsewhere. It's decorative, so there's no glow, no sound, and
   no input.
+- **Screensaver mode** hides every start-screen control and leaves only the
+  attract scene (see GDD.md "Screensaver Mode"). The scene stays mounted
+  through it.
 - **Audio** is part of the feedback layer: an ambient loop that carries
   seamlessly from the start screen into play, plus catch, game-over, and
   new-best stings. The full table is in GDD.md "Sound Design".
@@ -600,7 +605,9 @@ Short, confident, slightly playful. Name the action, then get out of the way.
   "You're offline", not "Couldn't load scores" (ROADMAP A10 is still open
   for the leaderboard overlay).
 - **Celebrate sparingly:** 🎉 appears only on a new personal best and a
-  successful leaderboard add. Other emoji are functional icons: ⚙ 🔊 🔇 🔄.
+  successful leaderboard add. Other emoji are functional icons: ⚙ 🔊 🔇 🔄. The
+  screensaver control is an inline SVG (four corner brackets), not a glyph,
+  because the fullscreen codepoints render inconsistently across fonts.
 
 ## Components
 
@@ -615,6 +622,10 @@ Short, confident, slightly playful. Name the action, then get out of the way.
 - **Tertiary** ("How to play"): bare `slate-400` text, underline on hover.
 - **Corner control** (⚙, 🔊/🔇, Skip, ✕): `rounded-lg`, 1 px `slate-700`
   border, `px-3 py-2`, offset by safe-area insets.
+- **Screensaver control** (bottom-left of the Start screen): a corner control
+  with `min-h-11 min-w-11` (44 px, meeting the touch minimum that the other
+  corner controls don't yet, ROADMAP O1). The rotation toast sits at
+  `5rem` from the bottom so it clears this button on a 360 px portrait phone.
 
 ### Selection
 

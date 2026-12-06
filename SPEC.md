@@ -40,6 +40,7 @@ hunter/                              ← repo root
                 Settings.jsx         ← sound toggle
                 Tutorial.jsx         ← 3-slide first-play overlay (canvas illustrations)
                 RotationToast.jsx    ← portrait hint, once per session
+                ScreensaverLayer.jsx ← transparent exit layer (tap on touch, idle cursor hide) in screensaver mode
                 AttractBackground.jsx← start-screen Boids sim; own canvas + rAF loop
                 Minimap.jsx
                 HUD.jsx              ← score + timer overlay
@@ -48,7 +49,8 @@ hunter/                              ← repo root
                 useBoids.js          ← school state, double-buffered tick
                 useInput.js          ← mouse (desktop) + invisible fixed joystick (mobile)
                 useSound.js          ← HTML5 Audio: ambient loop + catch/end/congrats SFX
-                useFullscreen.js     ← Fullscreen API + orientation lock/unlock
+                useFullscreen.js     ← Fullscreen API + orientation lock/unlock; enter({ lockOrientation })
+                useWakeLock.js       ← Screen Wake Lock while screensaver mode is active
                 useCompactViewport.js← isCompact (innerHeight < 500)
             constants/
                 boids.js             ← ALL tuning parameters (see GDD.md)
@@ -215,6 +217,36 @@ regardless.
 
 **Orientation lock.** `useFullscreen.js`'s `exit()` calls
 `screen.orientation.unlock()`, guarded like the lock call.
+
+### Screensaver Mode
+
+`App.jsx` holds an explicit `screensaver` boolean, set only by the start
+screen's bottom-left button (`onScreensaver`, passed only while no
+Leaderboard/Settings/Tutorial overlay is open). It is **not** derived from
+`document.fullscreenElement` or `isFullscreen` (LEARNINGS.md 4.6), and
+`setGameState` clears it on any screen change.
+
+- **Entry:** `enterScreensaver` sets the flag, then calls
+  `enter({ lockOrientation: false })`. `enter()` runs synchronously so
+  `requestFullscreen` stays inside the click's user gesture. The flag stays set
+  whether or not fullscreen is granted (iPhone Safari has no Fullscreen API).
+- **Rendering:** while the flag is set, `StartScreen` and `RotationToast` are
+  unmounted and `ScreensaverLayer` is mounted. `AttractBackground` is **not**
+  gated on the flag, so it stays mounted and never reseeds.
+- **Exit paths:** (1) `fullscreenchange` to not-fullscreen, via
+  `handleFullscreenExit` (real-fullscreen Esc, Android back gesture), since the
+  browser consumes Esc itself; (2) a `keydown` Escape listener, active only
+  while the flag is set, for the windowed fallback; (3) a tap on
+  `ScreensaverLayer` when `isTouchDevice()`, handled on `click`, not
+  `pointerdown`, so the tap's own click can't fall through onto the UI that
+  reappears. (2) and (3) call `exitScreensaver`,
+  which clears the flag and calls `exit()`.
+- **Wake lock:** `useWakeLock(screensaver && isTouchDevice())` requests a
+  `'screen'` lock on touch devices only (on desktop it would suppress the OS
+  idle lock indefinitely), and re-acquires it when the tab becomes visible again
+  (the browser drops it when hidden). Unsupported or denied is swallowed.
+- **Cursor:** `ScreensaverLayer` hides the mouse cursor after
+  `SCREENSAVER_CURSOR_IDLE_MS` (`constants/boids.js`) without movement.
 
 ### Layout and Safe-Area
 
@@ -541,7 +573,7 @@ npm run test        # vitest run
 npm run test:watch  # vitest (watch mode)
 ```
 
-**On `main`, this reports 272 tests, all passing.** No tests are
+**On `main`, this reports 301 tests, all passing.** No tests are
 deliberately red. `src/test/deviceStubs.js` provides `visibilitychange`,
 `visualViewport`, and `screen.orientation` stubs.
 

@@ -296,6 +296,8 @@ Never hardcode these values inline anywhere else.
   cannot persist onto the start screen or leaderboard
 - If Fullscreen API unavailable (some iOS Safari): graceful fallback — game
   runs without lock, no error shown. "Best in landscape" nudge on start screen.
+- **Screensaver mode** goes fullscreen but never locks orientation, so a phone
+  held in portrait still works as a screensaver.
 - **Backgrounding always pauses.** A second, independent `visibilitychange`
   pause path covers installed (standalone) sessions, where the back gesture
   can background the app without firing `fullscreenchange`.
@@ -335,6 +337,8 @@ Never hardcode these values inline anywhere else.
 - One-line tagline: *"Outmaneuver. Outsmart. Outscore."*
 - **Play** button (triggers fullscreen + game start)
 - **Leaderboard** button (shows global top 10 overlay)
+- **Screensaver** button (bottom-left corner) — hides every control and goes
+  fullscreen so only the attract scene shows (see *Screensaver Mode* below)
 - "Best in landscape" nudge (subtle, not a hard block)
 
 ### Game Screen
@@ -394,6 +398,38 @@ sound, and no player input.
   (`AttractBackground.jsx` + pure `game/attract.js`), completely separate from the
   real game's `useGameLoop` / `useBoids` / camera. All tuning in
   `constants/boids.js` under the `ATTRACT_*` prefix.
+
+---
+
+## Screensaver Mode (Start Screen, UI Hidden)
+
+The start screen can drop every control and show only the attract scene (the
+shark chasing the fish), fullscreen where the platform allows.
+
+- **Entry:** a corner button at the bottom-left of the start screen. It is
+  offered only on the bare start screen, not while the Leaderboard, Settings,
+  or tutorial overlay is open.
+- **Hidden:** all start-screen UI (title, tagline, difficulty, Play,
+  Leaderboard, How to play, personal best, settings gear, audio toggle, the
+  button itself) and the rotation toast. The attract scene stays mounted, so
+  entering and leaving never reseeds it.
+- **Fullscreen:** requests fullscreen **without** the landscape lock. Where
+  fullscreen is unavailable (iPhone Safari) or refused, the UI is still hidden
+  and the page stays windowed.
+- **Exit:** **Esc** on desktop. In real fullscreen the browser consumes Esc and
+  the app reacts to the fullscreen-exit event; in the windowed fallback the app
+  listens for the key itself. On touch devices, **tap anywhere** (Android's back
+  gesture also works, via the fullscreen-exit event). The tap exits on `click`
+  rather than on press (LEARNINGS.md 4.6). A mouse click does not
+  exit, so a stray click can't end it.
+- **Cursor:** on desktop the pointer hides after 3 s without movement
+  (`SCREENSAVER_CURSOR_IDLE_MS`) and returns on any movement.
+- **Audio:** unchanged. The ambient loop follows the player's current sound
+  setting, and the mute control is hidden in this mode, so mute beforehand.
+- **Screen wake lock:** on touch devices only, held while active (best effort)
+  so a phone doesn't dim and sleep. Desktop keeps its normal idle behavior.
+- **Never idle-frozen:** exempt from any idle-freeze of the attract scene
+  (ROADMAP O17).
 
 ---
 

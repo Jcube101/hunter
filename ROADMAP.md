@@ -38,7 +38,9 @@ This is a snapshot at ship time. Several items have since been superseded
 - ✅ **Onboarding** — first-play tutorial, settings panel, portrait rotation toast
 - ✅ **Sprite redesign** — kite fish, angular shark; favicon + PWA icons traced from the sprite
 - ✅ **Attract mode** — autonomous Boids background on the start screen
-- ✅ **Test suites** — Vitest/jsdom (272) + pytest (40)
+- ✅ **Screensaver mode** — bottom-left button hides all start-screen UI and goes
+  fullscreen; Esc / tap exits; wake lock + idle cursor hide
+- ✅ **Test suites** — Vitest/jsdom (301) + pytest (40)
 - ✅ **Installable PWA** — manifest, service worker, offline shell, offline-aware submit
 - ✅ **Mobile hardening** — lifecycle, layout, safe-area, and performance phases (see Phase log)
 
@@ -195,6 +197,8 @@ Each entry gives the problem, then the proposed fix.
   `startLoop`/`stopLoop` to overlay visibility.
 - **O17 [code]** Attract mode runs forever on an idle start screen with the
   screen on. → Freeze it to a static frame after ~60 s with no input.
+  **Screensaver mode must be exempt** — it is meant to run indefinitely
+  (and holds a wake lock), so a freeze would defeat it.
 - **O18 [code]** Every one-shot SFX calls `new Audio()`, and each one also
   goes through the service worker. → A small pre-decoded pool.
 

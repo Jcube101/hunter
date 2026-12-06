@@ -23,7 +23,7 @@ emerges. You steer a shark for 60 seconds and try to catch as many as you can.
 - **Backend:** FastAPI + SQLite serving both the static build and a
   leaderboard API, self-hosted on a Raspberry Pi behind a Cloudflare Tunnel.
 - **Scale of the effort:** 26 build sessions pairing with an AI coding agent
-  (Claude Code). There are **272 frontend + 40 backend tests**, and the mobile
+  (Claude Code). There are **301 frontend + 40 backend tests**, and the mobile
   work was verified on a real Samsung S23 FE.
 
 ## Question → story index
@@ -297,6 +297,33 @@ cheap (§1.3) and verify each change with a measurable check.
   `'landscape'`, because a manifest lock applies to every screen, not just
   gameplay.
 
+### 4.6 Screensaver mode: an explicit flag, not derived from fullscreen
+
+- **Tempting design:** hide the start-screen UI whenever `isFullscreen` is
+  true. It needs no new state and looks like it tracks the browser exactly.
+- **Why it's wrong:** `quitGame()` calls `exit()` without awaiting it, and Play
+  had put the document into fullscreen, so returning to the menu would render
+  the start screen *UI-less* until the exit completed, and permanently if the
+  browser refused it. Fullscreen is also not the same thing as the mode:
+  iPhone Safari has no Fullscreen API, and desktop can refuse the request.
+- **Fix:** an explicit `screensaver` boolean set only by its button. It is
+  cleared by the `fullscreenchange` exit event (real-fullscreen Esc and Android
+  back, since **the browser consumes Esc itself and the page never sees the
+  keydown**), by a `keydown` Escape listener for the windowed fallback, by a tap
+  on touch, and by any screen change.
+- **Click-through (found in review, not by the tests):** the touch exit first
+  fired on `pointerdown`. React swaps the UI back in synchronously, and a tap's
+  `click` is hit-tested after the finger lifts, so tapping where Play would
+  reappear exited **and started a round**, and tapping where the screensaver
+  button had been re-entered the mode. Exit on `click` instead, so the layer
+  consumes the tap's own click. A Playwright tap on the *exact* spot of each
+  reappearing control caught it; taps on empty space (what the first pass used)
+  could not.
+- **Related:** `enter()` also locks landscape, which on the start screen is the
+  B11 leak in reverse, so it gained a `{ lockOrientation: false }` option.
+  `AttractBackground` is deliberately *not* gated on the flag; remounting it
+  would reseed the fish and visibly jump.
+
 ---
 
 ## 5. Layout on a 393 px-tall screen
@@ -553,7 +580,7 @@ cheap (§1.3) and verify each change with a measurable check.
 
 ## 10. Testing strategy
 
-### 10.1 From zero tests to 312
+### 10.1 From zero tests to 341
 
 - For the first 16 sessions **there were no tests at all**. The first suite
   (`bf454ae`, Session 17) targeted the riskiest surface, untrusted
@@ -576,6 +603,12 @@ passing through a bug or a fix**:
 - `qualifies()` unit tests are pure and correct, and they can never detect a
   *stale* board being passed in (§6.3). Freshness is a property of the
   caller.
+- Screensaver mode's "does not lock landscape" test (Session 27) first
+  asserted inside `waitFor`, which passes on its **first synchronous check**,
+  before `enter()` had reached the lock call that runs after an awaited
+  `requestFullscreen`. Removing the fix left it green. Mutating the code under
+  test and watching the test go red is what caught it (§10.3); the fix flushes
+  microtasks before asserting.
 
 ### 10.3 Fail-first: write the red test before the fix
 

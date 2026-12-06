@@ -180,6 +180,11 @@ For local dev, the Vite proxy config in vite.config.js points /api → localhost
     If yes, double-buffer. An equivalence test that runs the mutated path
     alone can't catch this, because the bug is in read order, not
     arithmetic.
+- **Screensaver mode is an explicit `screensaver` flag in `App.jsx`, never
+  derived from `document.fullscreenElement`/`isFullscreen`** (LEARNINGS.md
+  4.6). Keep `AttractBackground` mounted through it (gate only `StartScreen`
+  and `RotationToast`), call `enter({ lockOrientation: false })` for it, and
+  exempt it from any attract idle-freeze (ROADMAP O17).
 - **`AttractBackground.jsx`'s frame-skip logic is a deliberate copy of
   `useGameLoop.js`'s, not a shared helper.** Both use
   `MAX_DEVICE_PIXEL_RATIO`/`TARGET_FPS`, but the attract scene keeps its own

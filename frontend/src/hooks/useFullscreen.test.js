@@ -31,6 +31,32 @@ describe('useFullscreen — enter()', () => {
     expect(lock).toHaveBeenCalledWith('landscape')
   })
 
+  // Screensaver mode goes fullscreen but must not pin landscape on the start
+  // screen (the B11 problem in reverse).
+  it('enter({ lockOrientation: false }) goes fullscreen without locking orientation', async () => {
+    const requestFullscreen = vi.fn().mockResolvedValue(undefined)
+    document.documentElement.requestFullscreen = requestFullscreen
+    const { lock } = installOrientationStub()
+
+    const { result } = renderHook(() => useFullscreen(() => {}))
+    await act(async () => {
+      await result.current.enter({ lockOrientation: false })
+    })
+    expect(requestFullscreen).toHaveBeenCalled()
+    expect(lock).not.toHaveBeenCalled()
+  })
+
+  it('still locks orientation when enter() is handed a stray non-options argument (e.g. a click event)', async () => {
+    document.documentElement.requestFullscreen = vi.fn().mockResolvedValue(undefined)
+    const { lock } = installOrientationStub()
+
+    const { result } = renderHook(() => useFullscreen(() => {}))
+    await act(async () => {
+      await result.current.enter(new Event('click'))
+    })
+    expect(lock).toHaveBeenCalledWith('landscape')
+  })
+
   it('swallows a requestFullscreen rejection without throwing (graceful fallback)', async () => {
     document.documentElement.requestFullscreen = vi.fn().mockRejectedValue(new Error('denied'))
     const { result } = renderHook(() => useFullscreen(() => {}))
