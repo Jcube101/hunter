@@ -15,9 +15,9 @@ import {
   ATTRACT_CATCH_RADIUS,
   ATTRACT_WANDER_WEIGHT,
   ATTRACT_WANDER_TURN,
+  ATTRACT_MAX_TURN,
   ATTRACT_FISH_COUNT,
   SHARK_MOUTH_OFFSET,
-  ROTATION_VELOCITY_THRESHOLD,
   INITIAL_VELOCITY_RANGE,
   FLEE_RADIUS,
 } from '../constants/boids.js'
@@ -42,10 +42,19 @@ export function initAttractFish(world, count = ATTRACT_FISH_COUNT.desktop) {
   return initFish(count, world)
 }
 
-// One AI step for the shark. Steers toward the nearest fish, blended with a
-// slowly-drifting wander heading so motion looks organic rather than robotic,
-// then advances at ATTRACT_SHARK_SPEED and clamps inside the viewport. Returns a
-// NEW shark object (no mutation). `dt` is the frame-normalized delta.
+// Wrap an angle into (-PI, PI] so turn deltas always take the short way round.
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+
+// One AI step for the shark. Picks a DESIRED direction (toward the nearest fish,
+// blended with a slowly-drifting wander heading so motion looks organic rather
+// than robotic), then turns the shark's heading toward it by at most
+// ATTRACT_MAX_TURN per frame and advances at constant ATTRACT_SHARK_SPEED along
+// that heading, clamped inside the viewport. The turn limit is what makes it
+// smooth: without it the heading snapped to a fresh direction every frame
+// (jittery; see constants/boids.js). `shark.angle` IS the heading, so a retarget
+// or wander wobble can only bend the path gradually. Returns a NEW shark object
+// (no mutation). `dt` is the frame-normalized delta; turn and wander scale with
+// it so smoothness doesn't depend on frame rate.
 export function updateAttractShark(shark, fish, world, dt = 1) {
   // Nearest fish (squared distance; no sqrt needed for the comparison).
   let target = null
@@ -69,24 +78,28 @@ export function updateAttractShark(shark, fish, world, dt = 1) {
     sy = (target.y - shark.y) / d
   }
 
-  // Wander: drift the heading a little each frame, then blend it with seek.
-  const wander = shark.wander + (Math.random() * 2 - 1) * ATTRACT_WANDER_TURN
-  let dx = sx + Math.cos(wander) * ATTRACT_WANDER_WEIGHT
-  let dy = sy + Math.sin(wander) * ATTRACT_WANDER_WEIGHT
-  const dm = Math.hypot(dx, dy) || 1
-  dx /= dm
-  dy /= dm
+  // Wander: a slow random-walk drift (small step), blended with seek. With no
+  // fish, seek is zero and the desired direction is just the wander heading.
+  const wander = shark.wander + (Math.random() * 2 - 1) * ATTRACT_WANDER_TURN * dt
+  const desired = Math.atan2(
+    sy + Math.sin(wander) * ATTRACT_WANDER_WEIGHT,
+    sx + Math.cos(wander) * ATTRACT_WANDER_WEIGHT,
+  )
 
-  const vx = dx * ATTRACT_SHARK_SPEED
-  const vy = dy * ATTRACT_SHARK_SPEED
+  // Turn toward the desired direction, at most ATTRACT_MAX_TURN per frame, the
+  // short way round (wrapAngle) so the +/-PI seam never causes a full spin.
+  const maxStep = ATTRACT_MAX_TURN * dt
+  const turn = Math.max(-maxStep, Math.min(maxStep, wrapAngle(desired - shark.angle)))
+  const angle = wrapAngle(shark.angle + turn)
+
+  // Constant speed along the heading (so the angle is always well defined and
+  // there's no "nearly still" case to guard).
+  const vx = Math.cos(angle) * ATTRACT_SHARK_SPEED
+  const vy = Math.sin(angle) * ATTRACT_SHARK_SPEED
 
   // Confine to the viewport (soft clamp at the edges).
   const x = Math.max(0, Math.min(world.width, shark.x + vx * dt))
   const y = Math.max(0, Math.min(world.height, shark.y + vy * dt))
-
-  // Face travel direction; hold the last angle when nearly still (anti-jitter).
-  const angle =
-    Math.hypot(vx, vy) > ROTATION_VELOCITY_THRESHOLD ? Math.atan2(vy, vx) : shark.angle
 
   return { x, y, vx, vy, angle, wander }
 }

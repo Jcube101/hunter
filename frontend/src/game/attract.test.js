@@ -1,12 +1,10 @@
 // attract.test.js — Area B of the Session 17 audit. Pure math, no DOM/canvas.
 //
-// Note: updateAttractShark's "hold angle when nearly still" branch (mirrored
-// from the real predator's rotation-jitter guard) turns out to be unreachable
-// with the real ATTRACT_WANDER_WEIGHT (0.45) constant — the seek unit vector
-// and the wander vector can never sum to exactly zero unless the wander
-// weight were 1.0. Not tested directly for that reason (a discovered nuance,
-// not a bug — flagged in the Session 18 report rather than asserting
-// impossible behavior).
+// The shark's heading is turn-rate limited (ATTRACT_MAX_TURN) so it glides
+// instead of snapping to a new direction every frame (the screensaver "violent
+// shaking" bug). The "updateAttractShark — smoothness" block pins that down,
+// including a seeded full-simulation guard on the property that actually
+// mattered: how often consecutive turns reverse direction.
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
@@ -16,7 +14,27 @@ import {
   catchAndRespawn,
   stepAttract,
 } from './attract.js'
-import { ATTRACT_FISH_COUNT, ATTRACT_CATCH_RADIUS, FLEE_RADIUS } from '../constants/boids.js'
+import {
+  ATTRACT_FISH_COUNT,
+  ATTRACT_CATCH_RADIUS,
+  ATTRACT_MAX_TURN,
+  ATTRACT_SHARK_SPEED,
+  ATTRACT_WANDER_TURN,
+  FLEE_RADIUS,
+} from '../constants/boids.js'
+
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+// Small deterministic PRNG (mulberry32) so the simulation guard is reproducible.
+function seeded(seed) {
+  let a = seed
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -83,6 +101,107 @@ describe('updateAttractShark', () => {
     const result = updateAttractShark(shark, [], world, 1)
     expect(result).not.toBe(shark)
     expect(shark).toEqual(snapshot)
+  })
+})
+
+describe('updateAttractShark — smoothness (turn-rate limit)', () => {
+  const world = { width: 2000, height: 2000 }
+  const still = () => vi.spyOn(Math, 'random').mockReturnValue(0.5) // wander delta = 0
+
+  it('turns by at most ATTRACT_MAX_TURN toward a target directly behind, instead of snapping', () => {
+    still()
+    const shark = { x: 1000, y: 1000, vx: 0, vy: 0, angle: 0, wander: 0 }
+    const behind = { x: 900, y: 1000 } // the opposite way: desired heading ~PI
+    const result = updateAttractShark(shark, [behind], world, 1)
+    expect(Math.abs(wrapA(result.angle - shark.angle))).toBeCloseTo(ATTRACT_MAX_TURN, 6)
+    // The old behavior snapped to ~PI in one frame; this must be nowhere near.
+    expect(Math.abs(result.angle)).toBeLessThan(0.5)
+  })
+
+  it('scales the turn limit with dt (frame-rate independent)', () => {
+    still()
+    const shark = { x: 1000, y: 1000, vx: 0, vy: 0, angle: 0, wander: 0 }
+    const behind = { x: 900, y: 1000 }
+    const one = updateAttractShark(shark, [behind], world, 1)
+    const two = updateAttractShark(shark, [behind], world, 2)
+    expect(Math.abs(two.angle)).toBeCloseTo(2 * Math.abs(one.angle), 6)
+  })
+
+  it('takes the short way across the +/-PI seam (no full spin)', () => {
+    still()
+    // Heading just under +PI; target direction just past -PI: ~0.1 rad apart.
+    const shark = { x: 1000, y: 1000, vx: 0, vy: 0, angle: Math.PI - 0.05, wander: 0 }
+    const target = { x: 1000 - 100 * Math.cos(0.05), y: 1000 - 100 * Math.sin(0.05) } // bearing -PI+0.05
+    const result = updateAttractShark(shark, [target], world, 1)
+    expect(Math.abs(wrapA(result.angle - shark.angle))).toBeLessThanOrEqual(ATTRACT_MAX_TURN + 1e-9)
+    // ...and it moved TOWARD the seam target, not the long way round.
+    expect(Math.abs(wrapA(result.angle - (-Math.PI + 0.05)))).toBeLessThan(
+      Math.abs(wrapA(shark.angle - (-Math.PI + 0.05))),
+    )
+  })
+
+  it('keeps constant speed and a velocity consistent with its heading', () => {
+    still()
+    const shark = { x: 1000, y: 1000, vx: 0, vy: 0, angle: 1, wander: 0.5 }
+    for (const fish of [[], [{ x: 1500, y: 700 }], [{ x: 990, y: 1000 }]]) {
+      const r = updateAttractShark(shark, fish, world, 1)
+      expect(Math.hypot(r.vx, r.vy)).toBeCloseTo(ATTRACT_SHARK_SPEED, 6)
+      expect(r.vx).toBeCloseTo(Math.cos(r.angle) * ATTRACT_SHARK_SPEED, 6)
+      expect(r.vy).toBeCloseTo(Math.sin(r.angle) * ATTRACT_SHARK_SPEED, 6)
+    }
+  })
+
+  it('keeps its angle normalized to (-PI, PI]', () => {
+    still()
+    let shark = { x: 1000, y: 1000, vx: 0, vy: 0, angle: 3.1, wander: 3.1 }
+    for (let i = 0; i < 200; i++) {
+      shark = updateAttractShark(shark, [{ x: 500, y: 1500 }], world, 1)
+      expect(shark.angle).toBeGreaterThan(-Math.PI - 1e-9)
+      expect(shark.angle).toBeLessThanOrEqual(Math.PI + 1e-9)
+    }
+  })
+
+  it('drifts the wander heading by at most ATTRACT_WANDER_TURN per frame (and scales with dt)', () => {
+    const shark = { x: 1000, y: 1000, vx: 0, vy: 0, angle: 0, wander: 1 }
+    vi.spyOn(Math, 'random').mockReturnValue(1) // max positive step
+    expect(updateAttractShark(shark, [], world, 1).wander).toBeCloseTo(1 + ATTRACT_WANDER_TURN, 9)
+    expect(updateAttractShark(shark, [], world, 2).wander).toBeCloseTo(1 + 2 * ATTRACT_WANDER_TURN, 9)
+    vi.spyOn(Math, 'random').mockReturnValue(0) // max negative step
+    expect(updateAttractShark(shark, [], world, 1).wander).toBeCloseTo(1 - ATTRACT_WANDER_TURN, 9)
+  })
+
+  // The regression that matters: over a long, real simulation (targets flipping,
+  // fish fleeing and respawning, real wander noise) the heading must never jump
+  // more than the turn limit, and consecutive turns must rarely reverse. The old
+  // snap-to-direction steering reversed ~42% of the time and turned >30 deg in a
+  // single frame at the 99th percentile.
+  it('never turns faster than the limit and rarely reverses direction over a full simulation', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(12345))
+    const sim = { width: 1280, height: 800 }
+    let fish = initAttractFish(sim, ATTRACT_FISH_COUNT.desktop)
+    let shark = initAttractShark(sim)
+    const deltas = []
+    let prev = shark.angle
+    for (let i = 0; i < 2400; i++) {
+      const next = stepAttract(fish, shark, sim, 1)
+      fish = next.fish
+      shark = next.shark
+      deltas.push(wrapA(shark.angle - prev))
+      prev = shark.angle
+    }
+    expect(Math.max(...deltas.map(Math.abs))).toBeLessThanOrEqual(ATTRACT_MAX_TURN + 1e-9)
+
+    const big = deltas.map((d) => Math.abs(d) > (1 * Math.PI) / 180)
+    let pairs = 0
+    let reversals = 0
+    for (let i = 1; i < deltas.length; i++) {
+      if (big[i] && big[i - 1]) {
+        pairs++
+        if (Math.sign(deltas[i]) !== Math.sign(deltas[i - 1])) reversals++
+      }
+    }
+    expect(pairs).toBeGreaterThan(200) // the shark is actually turning, not just driving straight
+    expect(reversals / pairs).toBeLessThan(0.1) // old steering: ~0.42; smooth: ~0.03
   })
 })
 

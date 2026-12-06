@@ -40,7 +40,7 @@ This is a snapshot at ship time. Several items have since been superseded
 - ✅ **Attract mode** — autonomous Boids background on the start screen
 - ✅ **Screensaver mode** — bottom-left button hides all start-screen UI and goes
   fullscreen; Esc / tap exits; wake lock + idle cursor hide
-- ✅ **Test suites** — Vitest/jsdom (304) + pytest (40)
+- ✅ **Test suites** — Vitest/jsdom (311) + pytest (40)
 - ✅ **Installable PWA** — manifest, service worker, offline shell, offline-aware submit
 - ✅ **Mobile hardening** — lifecycle, layout, safe-area, and performance phases (see Phase log)
 

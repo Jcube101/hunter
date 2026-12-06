@@ -391,8 +391,10 @@ sound, and no player input.
   The scene is confined to the visible viewport, so desktop gets more fish to
   keep a large monitor from looking sparse.
 - **Predator AI:** semi-intelligent — seeks the nearest fish blended with a
-  wandering heading (`ATTRACT_WANDER_WEIGHT` / `ATTRACT_WANDER_TURN`) so it never
-  moves robotically. On proximity (`ATTRACT_CATCH_RADIUS`) it "catches" a fish,
+  slowly drifting wander heading (`ATTRACT_WANDER_WEIGHT` / `ATTRACT_WANDER_TURN`)
+  so it never moves robotically. Its heading can turn at most `ATTRACT_MAX_TURN`
+  per frame, so it arcs smoothly like a finger-led shark instead of snapping to a
+  new direction each frame (LEARNINGS.md 2.7). On proximity (`ATTRACT_CATCH_RADIUS`) it "catches" a fish,
   which **respawns elsewhere** — nothing is removed, no score, no particles.
   Confined to the visible viewport (no extended world, no camera-follow).
 - **Rendering:** reuses `drawFish()` / `drawShark()` unchanged; glow is off in

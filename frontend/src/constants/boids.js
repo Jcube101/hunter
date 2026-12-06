@@ -141,8 +141,17 @@ export const GRACE_PERIOD = 2000 // ms
 export const ATTRACT_FISH_COUNT = { mobile: 50, desktop: 70 }
 export const ATTRACT_SHARK_SPEED = 3.2 // px/frame — brisk but calmer than the game's 3.8
 export const ATTRACT_CATCH_RADIUS = 20 // px — mouth-to-fish distance that triggers a respawn
-export const ATTRACT_WANDER_WEIGHT = 0.45 // blend of random wander vs. seek-nearest (0 = pure seek)
-export const ATTRACT_WANDER_TURN = 0.25 // rad/frame — max drift of the wander heading (organic curl)
+export const ATTRACT_WANDER_WEIGHT = 0.3 // blend of slow wander vs. seek-nearest (0 = pure seek)
+// Smoothness (screensaver jitter fix). The shark used to snap to a brand-new
+// direction every frame: 0.25 rad/frame of white-noise wander plus a re-pick of
+// the nearest fish each frame, so 42% of its turns reversed direction frame to
+// frame (it looked like violent up/down shaking). Now the wander only DRIFTS
+// slowly, and the shark's heading itself can turn at most ATTRACT_MAX_TURN per
+// frame, so it arcs through turns like a finger-led shark. Measured at 60 fps,
+// 70 fish: mean heading change 3.9 -> 1.2 deg/frame (human-style path: 0.9),
+// reversals 42% -> 3%, at ~43-51 catches per 90 s (was ~59-70).
+export const ATTRACT_WANDER_TURN = 0.03 // rad/frame — max drift of the wander heading (slow curl)
+export const ATTRACT_MAX_TURN = 0.06 // rad/frame (~3.4 deg, ~206 deg/s) — max shark heading change
 
 // --- Screensaver mode (start screen, UI hidden) ------------------------------
 // Idle time with no mouse movement before the pointer is hidden, so a desktop

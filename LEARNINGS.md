@@ -23,7 +23,7 @@ emerges. You steer a shark for 60 seconds and try to catch as many as you can.
 - **Backend:** FastAPI + SQLite serving both the static build and a
   leaderboard API, self-hosted on a Raspberry Pi behind a Cloudflare Tunnel.
 - **Scale of the effort:** 26 build sessions pairing with an AI coding agent
-  (Claude Code). There are **304 frontend + 40 backend tests**, and the mobile
+  (Claude Code). There are **311 frontend + 40 backend tests**, and the mobile
   work was verified on a real Samsung S23 FE.
 
 ## Question → story index
@@ -166,6 +166,35 @@ Post-playtest changes, roughly in order:
 
 **Takeaway:** emergent behavior can't be specified, only tuned. Make tuning
 cheap (§1.3) and verify each change with a measurable check.
+
+### 2.7 The screensaver shark that shook: no inertia, and measuring before fixing
+
+- **Symptom (from the device):** a human-driven shark looked smooth, but the
+  autonomous screensaver shark "violently shook up and down".
+- **Cause:** `updateAttractShark` chose a fresh direction every frame and set
+  the shark's angle straight from it, so nothing limited how fast it could
+  turn. Three inputs fed that: a white-noise wander (±0.25 rad every frame),
+  re-picking the nearest fish every frame (it flipped ~1.3×/s), and steering
+  at fleeing fish that outrun it (4.0 vs 3.2 px/frame) from close range.
+  A finger doesn't do any of that, because its path is smooth.
+- **Measured first** (headless, real modules, 60 fps, 70 fish, 90 s):
+  consecutive turns **reversed direction 42%** of the time (human-style path:
+  0%), the worst 1% of frames turned **35°** in one frame (human: 5.5°), and
+  5% of frames turned over 10°. Removing only the wander halved the average
+  jitter but left 46° snaps from target flipping, so wander was not the only
+  cause and a one-line tweak would have been the wrong fix.
+- **Fix:** keep `angle` as the heading and cap its turn at `ATTRACT_MAX_TURN`
+  (0.06 rad/frame), make the wander a slow drift (0.03 rad/frame step, weight
+  0.45 → 0.3), and scale both by `dt`. Result: mean turn 3.9° → 1.2°/frame
+  (human 0.9°), worst 1% 35° → 3.4°, reversals 42% → 3%, no frame over 10°.
+  The cap hides target flipping on its own, so sticky-target logic and wall
+  steering (the shark sat on an edge 0.03% of the time) were left out.
+- **Trade-off, accepted:** it can no longer snap onto a fish, so it catches
+  roughly a quarter fewer (about 43–51 per 90 s, was 59–70). A larger wander
+  step brought the zig-zag back (reversals 8–19%), so don't raise it.
+- **Test:** a seeded 2400-frame full simulation asserts the heading never turns
+  faster than the cap and that reversals stay under 10%. With the old steering
+  swapped back in, it and four unit tests fail (§10.3).
 
 ---
 
@@ -580,7 +609,7 @@ cheap (§1.3) and verify each change with a measurable check.
 
 ## 10. Testing strategy
 
-### 10.1 From zero tests to 344
+### 10.1 From zero tests to 351
 
 - For the first 16 sessions **there were no tests at all**. The first suite
   (`bf454ae`, Session 17) targeted the riskiest surface, untrusted
