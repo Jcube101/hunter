@@ -523,9 +523,11 @@ is the shark's eye.
 - Both sprites rotate to face their velocity. The shark only updates its
   heading above `ROTATION_VELOCITY_THRESHOLD` so it doesn't jitter at rest.
 - **Particles**: 8–12 bubbles, radius 1.5–3.5 px, `#bfe9ff`.
-- **Favicon and PWA icons** are traced from `drawShark()`'s actual vertices:
-  dark body, teal outline, eye dropped at 16/32 px. If the sprite changes,
-  regenerate the icons.
+- **Favicon and PWA icons** are a separate illustration, not traced from the
+  sprite: a teal shark head with open jaws chasing an orange fish on a navy
+  tile, drawn in VectorCraft. `favicon.svg` is the source for the rounded
+  icons. `apple-touch-icon.png` and `icon-maskable-512.png` are full-bleed
+  because the phone rounds or masks them itself.
 
 **UI radii** follow a clear hierarchy:
 

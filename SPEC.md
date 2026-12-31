@@ -67,7 +67,7 @@ hunter/                              ← repo root
             settings.js              ← audio setting single source of truth
             App.jsx                  ← screen router + game wiring (start → game → end)
             main.jsx
-        public/                      ← favicon.ico, icon-192/512.png, audio/*.mp3
+        public/                      ← favicon.ico/.svg, app icons (*.png), audio/*.mp3
         index.html
         vite.config.js               ← React + Tailwind + PWA plugins, /api dev proxy
         vitest.config.js
@@ -144,8 +144,8 @@ hand-writes either. `registerType: 'autoUpdate'` plus the plugin's default
 - `orientation: 'any'`, deliberately **not** `'landscape'`. A manifest lock
   applies to every screen. Gameplay locks landscape imperatively in
   `useFullscreen.js`, scoped to play only.
-- Icons: `icon-192.png` (`purpose: 'any'`) and `icon-512.png` (`purpose: 'any
-  maskable'`).
+- Icons: `icon-192.png` and `icon-512.png` (`purpose: 'any'`), plus
+  `icon-maskable-512.png` (`purpose: 'maskable'`, art scaled to the safe zone).
 
 **Caching strategy** (Workbox `runtimeCaching`, all declarative, no
 hand-written service worker code):
